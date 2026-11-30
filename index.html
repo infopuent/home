@@ -1246,9 +1246,6 @@ input,select,textarea{font-family:inherit; font-size:14.5px;}
       <!-- Banner de publicidad — admin lo carga desde "Imágenes del home" -->
       <div id="bannerPublicidadHome"></div>
 
-      <!-- Recién publicado: franja de novedades de las últimas 24 h (se muestra solo si hay productos nuevos) -->
-      <div id="novFranja" style="display:none;"></div>
-
       <!-- Comercios adheridos (logos) -->
       <div style="padding:14px 16px 0;">
         <div class="section-title-row">
@@ -1257,6 +1254,9 @@ input,select,textarea{font-family:inherit; font-size:14.5px;}
         </div>
         <div id="adheridosGrid" class="adheridos-grid"></div>
       </div>
+
+      <!-- Recién publicado: franja de novedades de las últimas 24 h (se muestra solo si hay productos nuevos) -->
+      <div id="novFranja" style="display:none;"></div>
 
       <!-- Te va a encantar — sección paga (productos destacados) -->
       <div style="padding:0 16px;" id="secEncantar">
@@ -3828,15 +3828,15 @@ input,select,textarea{font-family:inherit; font-size:14.5px;}
       </div>
       <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:18px;">
         <div class="card" style="margin:0;text-align:center;padding:12px 8px;">
-          <div style="font-size:22px;font-weight:800;color:var(--navy);" id="statComercios">—</div>
+          <div style="font-size:22px;font-weight:800;color:var(--navy);" id="admStatComercios">—</div>
           <div style="font-size:10px;color:var(--muted);font-weight:700;">Comercios</div>
         </div>
         <div class="card" style="margin:0;text-align:center;padding:12px 8px;">
-          <div style="font-size:22px;font-weight:800;color:var(--navy);" id="statVendedores">—</div>
+          <div style="font-size:22px;font-weight:800;color:var(--navy);" id="admStatVendedores">—</div>
           <div style="font-size:10px;color:var(--muted);font-weight:700;">ConectorT</div>
         </div>
         <div class="card" style="margin:0;text-align:center;padding:12px 8px;">
-          <div style="font-size:22px;font-weight:800;color:var(--navy);" id="statVentas">—</div>
+          <div style="font-size:22px;font-weight:800;color:var(--navy);" id="admStatVentas">—</div>
           <div style="font-size:10px;color:var(--muted);font-weight:700;">Ventas</div>
         </div>
       </div>
@@ -5321,6 +5321,22 @@ async function compartirPuenTNativo(){
   }
   whatsappPuenT();
 }
+// Abre WhatsApp de PuenT con el mensaje listo; el comercio adjunta la foto del comprobante en el chat
+function cEnviarComprobanteWsp(){
+  const c = state.currentUser || {};
+  const msg = 'Hola! Soy ' + (c.nombre || 'un comercio') + ' de PuenT. Te paso el comprobante de pago de mi suscripción.';
+  window.open('https://wa.me/5493437430240?text=' + encodeURIComponent(msg), '_blank');
+}
+
+// Copia alias/CBU de pago al portapapeles (con alternativa para navegadores que no dejan usar clipboard)
+async function copiarDatoPago(txt, que){
+  try{
+    if(navigator.clipboard && window.isSecureContext){ await navigator.clipboard.writeText(txt); }
+    else { const t=document.createElement('textarea'); t.value=txt; t.style.position='fixed'; t.style.opacity='0'; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+    toast('📋 Copiaste ' + que + ': ' + txt);
+  }catch(e){ toast('No se pudo copiar. Mantené apretado el texto para copiarlo.'); }
+}
+
 async function copiarEnlacePuenT(){
   try { await navigator.clipboard.writeText(PUENT_URL); toast('Enlace copiado ✅'); return; } catch(e){}
   try {
@@ -7858,6 +7874,7 @@ async function cargarDatosPublicosDeFirestore(){
     return true;
   });
 
+  aplicarLimitePlanProductos();
   renderFeed();
   renderFeedVendedores();
   renderExploraCiudad();
@@ -8693,6 +8710,52 @@ function activarPublicidad(){
   toast('Plan activado (simulado) — ya podés cargar productos propios ✅');
   renderPublicidadBox();
 }
+/* ================= LÍMITE DE PRODUCTOS POR PLAN =================
+   Si un comercio carga más productos que los de su plan, los MÁS NUEVOS quedan guardados pero no se muestran
+   a los clientes. El dueño (y el admin) los siguen viendo, con un cartel en su panel.
+   Planes sin tope en el tarifario (Gracia, Fijo, Comisión) no se recortan. */
+function limitePlanProductos(c){
+  try{
+    const pl = (tarifarioState().planes || []).find(x => x.id === (c.planNuevo || 'gracia'));
+    const n = Number(pl && pl.productos);
+    return n > 0 ? n : Infinity;
+  }catch(e){ return Infinity; }
+}
+function _tsProducto(p){
+  const t = Date.parse(p.creadoEn || p.fechaAlta || '');
+  if(!isNaN(t)) return t;
+  const m = /^p-(\d{10,})-/.exec(String(p.id || ''));
+  return m ? Number(m[1]) : 0;
+}
+// IDs de los productos que NO se muestran por pasarse del plan (los más nuevos), dado el listado de ese comercio
+function idsProductosOcultosPorPlan(c, propios){
+  const lim = limitePlanProductos(c);
+  if(!isFinite(lim) || propios.length <= lim) return [];
+  return propios.slice().sort(function(a,b){ return (_tsProducto(a) - _tsProducto(b)) || String(a.id).localeCompare(String(b.id)); })
+    .slice(lim).map(function(p){ return p.id; });
+}
+function aplicarLimitePlanProductos(){
+  try{
+    if(state.role === 'admin') return;
+    const u = state.currentUser || {};
+    const grupos = new Map();
+    (state.productos || []).forEach(function(p){
+      if(p.estado === 'papelera' || !(p.origen === 'comercio' || !p.origen)) return;
+      if(!grupos.has(p.comercioId)) grupos.set(p.comercioId, []);
+      grupos.get(p.comercioId).push(p);
+    });
+    const ocultar = new Set();
+    (state.comercios || []).forEach(function(c){
+      const esMio = u && ((c.id && (c.id === u.id || c.id === u.uid)) || (c._docId && c._docId === u._docId) || (c.uid && c.uid === u.uid));
+      if(esMio) return;
+      const lista = grupos.get(c.id) || (c._docId ? grupos.get(c._docId) : null);
+      if(!lista) return;
+      idsProductosOcultosPorPlan(c, lista).forEach(function(id){ ocultar.add(id); });
+    });
+    if(ocultar.size) state.productos = state.productos.filter(function(p){ return !ocultar.has(p.id); });
+  }catch(e){ console.warn('aplicarLimitePlanProductos:', e); }
+}
+
 function renderProductosPropios(elId){
   const box = document.getElementById(elId || 'cProductosPropiosPage');
   if(!box) return;
@@ -8702,13 +8765,17 @@ function renderProductosPropios(elId){
     box.innerHTML = `<div class="empty"><div class="ic">📣</div><div class="t">${publicidadActiva(c) ? 'Todavía no cargaste productos propios' : 'Activá la publicidad mensual para cargar productos propios'}</div></div>`;
     return;
   }
-  box.innerHTML = `<div class="prod-grid">` + propios.map(p=>{
+  const ocultosPlan = new Set(idsProductosOcultosPorPlan(c, propios));
+  const avisoPlan = ocultosPlan.size ? `<div style="background:#FFF4E5;border:1.5px solid #E8A317;border-radius:12px;padding:11px 13px;margin-bottom:12px;font-size:12.5px;line-height:1.5;color:#7A4A00;">
+      ⚠️ Tenés <b>${propios.length} productos</b> y tu plan <b>${(typeof cobPlanInfo==='function' ? cobPlanInfo(c).nombre : 'actual')}</b> permite <b>${limitePlanProductos(c)}</b>.
+      Los <b>${ocultosPlan.size} más nuevos</b> no se muestran a los clientes (están marcados abajo). Subí de plan para mostrarlos todos.</div>` : '';
+  box.innerHTML = avisoPlan + `<div class="prod-grid">` + propios.map(p=>{
     const foto = p.img ? `<img src="${p.img}" alt="${p.nombre}">` : p.foto;
     const badge = etiquetaOferta(p);
     const stockInfo = stockBadge(p);
     return `
       <div class="prod-card">
-        <div class="prod-photo">${foto}${badge ? `<span class="oferta-badge">${badge}</span>` : ''}${p.stock===0 ? '<span class="oferta-badge" style="background:#e05a5a;">Sin stock</span>' : ''}</div>
+        <div class="prod-photo">${foto}${badge ? `<span class="oferta-badge">${badge}</span>` : ''}${p.stock===0 ? '<span class="oferta-badge" style="background:#e05a5a;">Sin stock</span>' : ''}${ocultosPlan.has(p.id) ? '<span class="oferta-badge" style="background:#E8A317;top:auto;bottom:6px;">👁️ No visible</span>' : ''}</div>
         <div class="prod-body" style="flex-direction:column;align-items:stretch;justify-content:flex-start;gap:3px;">
           <div style="font-size:11.5px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${p.nombre}</div>
           <div class="prod-price">${precioTexto(p)}</div>
@@ -12072,7 +12139,7 @@ function renderComidaHome(){
     if(ciudadSeleccionada && !mismaCiudad(c.ciudad, ciudadSeleccionada)) return;
     if(c.restricciones && c.restricciones.ocultarFeed) return;
     const cId = c.id || c._docId;
-    (state.productos||[]).filter(function(p){ return p.comercioId === cId && (p.origen === 'comercio' || !p.origen); })
+    (state.productos||[]).filter(function(p){ return p.comercioId === cId && (p.origen === 'comercio' || !p.origen) && prodDelRubroPropio(p, c); })
       .forEach(function(p){
         const cat = categoriaDeRubro(c.rubro || '');
         if(cat === 'almacen') return; // Almacén y Alimentos queda solo en su rubro
@@ -12123,7 +12190,7 @@ function renderAlmacenHome(){
     if(c.restricciones && c.restricciones.ocultarFeed) return;
     if(categoriaDeRubro(c.rubro || '') !== 'almacen') return;
     const cId = c.id || c._docId;
-    (state.productos||[]).filter(function(p){ return p.comercioId === cId && (p.origen === 'comercio' || !p.origen); })
+    (state.productos||[]).filter(function(p){ return p.comercioId === cId && (p.origen === 'comercio' || !p.origen) && prodDelRubroPropio(p, c); })
       .forEach(function(p){ prods.push({...p, _comercioNombre:c.nombre, _comercioId:cId, _comercioRubro:c.rubro, _comercioTipo:c.tipo, _comercioImg:c.img, _comercioLat:c.lat, _comercioLng:c.lng}); });
   });
   if(!prods.length){ sec.style.display = 'none'; row.innerHTML = ''; return; }
@@ -12195,7 +12262,7 @@ function renderVehiculosHome(){
     if(ciudadSeleccionada && !mismaCiudad(c.ciudad, ciudadSeleccionada)) return;
     if(c.restricciones && c.restricciones.ocultarFeed) return;
     const cId = c.id || c._docId;
-    (state.productos||[]).filter(function(p){ return p.comercioId === cId && (p.origen === 'comercio' || !p.origen); })
+    (state.productos||[]).filter(function(p){ return p.comercioId === cId && (p.origen === 'comercio' || !p.origen) && prodDelRubroPropio(p, c); })
       .forEach(function(p){ prods.push({...p, _comercioNombre:c.nombre, _comercioId:cId, _comercioRubro:c.rubro, _comercioTipo:c.tipo, _comercioImg:c.img, _comercioLat:c.lat, _comercioLng:c.lng}); });
   });
   if(!prods.length){ sec.style.display = 'none'; row.innerHTML = ''; return; }
@@ -12214,7 +12281,7 @@ function renderInmobiliariasHome(){
     if(ciudadSeleccionada && !mismaCiudad(c.ciudad, ciudadSeleccionada)) return;
     if(c.restricciones && c.restricciones.ocultarFeed) return;
     const cId = c.id || c._docId;
-    (state.productos||[]).filter(function(p){ return p.comercioId === cId && (p.origen === 'comercio' || !p.origen); })
+    (state.productos||[]).filter(function(p){ return p.comercioId === cId && (p.origen === 'comercio' || !p.origen) && prodDelRubroPropio(p, c); })
       .forEach(function(p){ prods.push({...p, _comercioNombre:c.nombre, _comercioId:cId, _comercioRubro:c.rubro, _comercioTipo:c.tipo, _comercioImg:c.img, _comercioLat:c.lat, _comercioLng:c.lng}); });
   });
   if(!prods.length){ sec.style.display = 'none'; row.innerHTML = ''; return; }
@@ -12831,14 +12898,35 @@ function renderCPagosBox(){
       <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:14px;">${mesesHtml}</div>
       <div style="height:1px;background:var(--line);margin-bottom:12px;"></div>
       ${estadoMesHtml}
-      <div style="font-size:12.5px;font-weight:700;color:var(--ink);margin-bottom:8px;">Subir comprobante de pago</div>
+      <div style="font-size:12.5px;font-weight:700;color:var(--ink);margin-bottom:8px;">Enviar comprobante de pago</div>
       <label style="display:flex;align-items:center;justify-content:center;gap:10px;background:var(--orange,#FC1820);color:white;border-radius:12px;padding:13px;font-size:14px;font-weight:700;cursor:pointer;width:100%;box-sizing:border-box;">
         <i class="ti ti-upload" style="font-size:18px;"></i> Subir comprobante
         <input type="file" accept="image/*" capture="environment" style="display:none;" onchange="cSubirComprobante(this)">
       </label>
-      <div style="margin-top:10px;background:#f5f5f3;border-radius:10px;padding:10px 12px;display:flex;gap:8px;align-items:flex-start;">
-        <span style="font-size:15px;flex-shrink:0;">💡</span>
-        <div style="font-size:11.5px;color:var(--muted);line-height:1.5;">Transferí al alias <strong style="color:var(--ink);">puente.pagos</strong> o al CBU <strong style="color:var(--ink);user-select:all;">0000003100017908308226</strong> e ingresá el comprobante. Una vez confirmado por PuenT, tu mes queda registrado.</div>
+      <div style="text-align:center;font-size:11.5px;color:var(--muted);margin:8px 0;">o si te resulta más fácil</div>
+      <button type="button" onclick="cEnviarComprobanteWsp()" style="display:flex;align-items:center;justify-content:center;gap:10px;background:#25D366;color:#fff;border:0;border-radius:12px;padding:13px;font-size:14px;font-weight:700;cursor:pointer;width:100%;box-sizing:border-box;font-family:inherit;">💬 Enviar comprobante por WhatsApp</button>
+      <div style="margin-top:10px;background:#f5f5f3;border-radius:12px;padding:10px;">
+        <div style="font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:8px;">💡 Transferí a <b style="color:var(--ink);">cualquiera de estas dos cuentas</b> e ingresá el comprobante. Una vez confirmado por PuenT, tu mes queda registrado.</div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+        <div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;">
+          <div style="font-size:11px;font-weight:700;color:var(--muted);">Cuenta 1</div>
+          <div style="font-size:19px;font-weight:800;color:var(--ink);margin:2px 0;user-select:all;">puente.pagos</div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">CBU <span style="user-select:all;">0000003100017908308226</span></div>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="btn btn-ghost" style="flex:1;padding:9px 6px;font-size:12.5px;font-weight:800;" onclick="copiarDatoPago('puente.pagos','el alias')">📋 Copiar alias</button>
+            <button type="button" class="btn btn-ghost" style="flex:1;padding:9px 6px;font-size:12.5px;font-weight:800;" onclick="copiarDatoPago('0000003100017908308226','el CBU')">📋 Copiar CBU</button>
+          </div>
+        </div>
+        <div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;">
+          <div style="font-size:11px;font-weight:700;color:var(--muted);">Cuenta 2</div>
+          <div style="font-size:19px;font-weight:800;color:var(--ink);margin:2px 0;user-select:all;">puent.pagos</div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">CBU <span style="user-select:all;">0110320330032009513329</span></div>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="btn btn-ghost" style="flex:1;padding:9px 6px;font-size:12.5px;font-weight:800;" onclick="copiarDatoPago('puent.pagos','el alias')">📋 Copiar alias</button>
+            <button type="button" class="btn btn-ghost" style="flex:1;padding:9px 6px;font-size:12.5px;font-weight:800;" onclick="copiarDatoPago('0110320330032009513329','el CBU')">📋 Copiar CBU</button>
+          </div>
+        </div>
+        </div>
       </div>
     </div>`;
 }
@@ -13057,14 +13145,35 @@ function renderCSuscripcionBox(){
       <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:14px;">${mesesHtml}</div>
       <div style="height:1px;background:var(--line);margin-bottom:12px;"></div>
       ${estadoMes}
-      <div style="font-size:12.5px;font-weight:700;color:var(--ink);margin-bottom:8px;">Subir comprobante de pago</div>
+      <div style="font-size:12.5px;font-weight:700;color:var(--ink);margin-bottom:8px;">Enviar comprobante de pago</div>
       <label style="display:flex;align-items:center;justify-content:center;gap:10px;background:var(--orange,#FC1820);color:white;border-radius:12px;padding:13px;font-size:14px;font-weight:700;cursor:pointer;width:100%;box-sizing:border-box;">
         <i class="ti ti-upload" style="font-size:18px;"></i> Subir comprobante
         <input type="file" accept="image/*" capture="environment" style="display:none;" onchange="cSubirComprobante(this)">
       </label>
-      <div style="margin-top:10px;background:#f5f5f3;border-radius:10px;padding:10px 12px;display:flex;gap:8px;align-items:flex-start;">
-        <span style="font-size:15px;flex-shrink:0;">💡</span>
-        <div style="font-size:11.5px;color:var(--muted);line-height:1.5;">Transferí al alias <strong style="color:var(--ink);">puente.pagos</strong> o al CBU <strong style="color:var(--ink);user-select:all;">0000003100017908308226</strong> e ingresá el comprobante. Una vez confirmado por PuenT, tu mes queda registrado.</div>
+      <div style="text-align:center;font-size:11.5px;color:var(--muted);margin:8px 0;">o si te resulta más fácil</div>
+      <button type="button" onclick="cEnviarComprobanteWsp()" style="display:flex;align-items:center;justify-content:center;gap:10px;background:#25D366;color:#fff;border:0;border-radius:12px;padding:13px;font-size:14px;font-weight:700;cursor:pointer;width:100%;box-sizing:border-box;font-family:inherit;">💬 Enviar comprobante por WhatsApp</button>
+      <div style="margin-top:10px;background:#f5f5f3;border-radius:12px;padding:10px;">
+        <div style="font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:8px;">💡 Transferí a <b style="color:var(--ink);">cualquiera de estas dos cuentas</b> e ingresá el comprobante. Una vez confirmado por PuenT, tu mes queda registrado.</div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+        <div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;">
+          <div style="font-size:11px;font-weight:700;color:var(--muted);">Cuenta 1</div>
+          <div style="font-size:19px;font-weight:800;color:var(--ink);margin:2px 0;user-select:all;">puente.pagos</div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">CBU <span style="user-select:all;">0000003100017908308226</span></div>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="btn btn-ghost" style="flex:1;padding:9px 6px;font-size:12.5px;font-weight:800;" onclick="copiarDatoPago('puente.pagos','el alias')">📋 Copiar alias</button>
+            <button type="button" class="btn btn-ghost" style="flex:1;padding:9px 6px;font-size:12.5px;font-weight:800;" onclick="copiarDatoPago('0000003100017908308226','el CBU')">📋 Copiar CBU</button>
+          </div>
+        </div>
+        <div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;">
+          <div style="font-size:11px;font-weight:700;color:var(--muted);">Cuenta 2</div>
+          <div style="font-size:19px;font-weight:800;color:var(--ink);margin:2px 0;user-select:all;">puent.pagos</div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">CBU <span style="user-select:all;">0110320330032009513329</span></div>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="btn btn-ghost" style="flex:1;padding:9px 6px;font-size:12.5px;font-weight:800;" onclick="copiarDatoPago('puent.pagos','el alias')">📋 Copiar alias</button>
+            <button type="button" class="btn btn-ghost" style="flex:1;padding:9px 6px;font-size:12.5px;font-weight:800;" onclick="copiarDatoPago('0110320330032009513329','el CBU')">📋 Copiar CBU</button>
+          </div>
+        </div>
+        </div>
       </div>
     </div>`;
 }
@@ -13598,7 +13707,28 @@ async function cobroAsignarExistentes(){
 
 function cobranzaEnviarRecordatorio(wa, nombre, planVence){
   if(!wa){ toast('Este comercio no tiene WhatsApp cargado'); return; }
-  const texto = `Hola ${decodeURIComponent(nombre)}, te contactamos desde PuenT 👋. Tu suscripción vence el ${planVence||'próximamente'}. Podés transferir al alias *puente.pagos* (CBU 0000003100017908308226) y subir el comprobante desde tu panel. ¡Gracias!`;
+  const dd = function(d){ return String(d.getDate()).padStart(2,'0') + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + d.getFullYear(); };
+  const nom = decodeURIComponent(nombre);
+  const pago = 'Podés transferir a cualquiera de estas cuentas: alias *puente.pagos* (CBU 0000003100017908308226) o alias *puent.pagos* (CBU 0110320330032009513329). Después podés subir el comprobante desde tu panel o mandármelo por este mismo WhatsApp. ¡Gracias!';
+  const saludo = 'Hola ' + nom + ', te contactamos desde PuenT 👋. ';
+  let texto;
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(planVence || '');
+  if(!m){
+    texto = saludo + 'Tu suscripción vence el día 03 de cada mes y tenés plazo para pagar hasta el día 10. ' + pago;
+  } else {
+    const y = +m[1], mes = +m[2]-1, dia = +m[3];
+    const hoy = new Date(); hoy.setHours(0,0,0,0);
+    // Plazo de pago: hasta el día 10 del mes del vencimiento (o el propio vencimiento si cae después del 10)
+    const limite = new Date(y, mes, Math.max(10, dia));
+    const finTolerancia = new Date(limite); finTolerancia.setDate(finTolerancia.getDate() + COBRO_TOLERANCIA_DIAS);
+    if(hoy <= limite){
+      texto = saludo + 'Tu suscripción vence el día ' + String(dia).padStart(2,'0') + ' de cada mes y tenés plazo para pagar hasta el día ' + limite.getDate() + '. Este mes: ' + dd(new Date(y, mes, dia)) + '. ' + pago;
+    } else if(hoy <= finTolerancia){
+      texto = saludo + 'Tu suscripción no registra el pago de este mes. Tenés tiempo hasta el ' + dd(finTolerancia) + ' para regularizarlo; después tu comercio pasa a Modo Free. ' + pago;
+    } else {
+      texto = saludo + 'Tu comercio está en Modo Free porque no registramos el pago de la suscripción. Para volver a tu plan, transferí a cualquiera de estas cuentas: alias *puente.pagos* (CBU 0000003100017908308226) o alias *puent.pagos* (CBU 0110320330032009513329). Después podés subir el comprobante desde tu panel o mandármelo por este mismo WhatsApp. ¡Gracias!';
+    }
+  }
   window.open(`https://wa.me/54${wa.replace(/\D/g,'')}?text=${encodeURIComponent(texto)}`, '_blank');
 }
 
@@ -15632,6 +15762,13 @@ async function propagarCambioRubroComercio(comercio, rubroViejo, rubroNuevo){
 // Categoría con la que un producto aparece en el home. Si el producto tiene un rubro propio distinto
 // al del comercio, manda ese; si no, el rubro ACTUAL del comercio (al cambiar de rubro, los productos
 // se actualizan con propagarCambioRubroComercio). La categoria guardada queda solo como respaldo.
+// ¿El producto está en el MISMO rubro que su comercio? Si el comercio lo cargó en otro rubro a propósito,
+// va solo a ese otro rubro y no debe repetirse en las filas propias del comercio (Comida, Almacén, Vehículos, Inmobiliarias).
+function prodDelRubroPropio(p, c){
+  const cr = c && c.rubro;
+  if(p && p.rubro && p.rubro !== cr && RUBRO_A_CATEGORIA[p.rubro] && RUBRO_A_CATEGORIA[p.rubro] !== categoriaDeRubro(cr || '')) return false;
+  return true;
+}
 function categoriaDeProducto(p){
   const cr = p._comercioRubro;
   // Si el comercio cargó el producto en OTRO rubro a propósito (rubro propio distinto al del comercio), manda ese.
@@ -16565,6 +16702,7 @@ function renderHomeTab(){
   renderCatChipsYSecciones();
   renderSeccionesCategorias();
   try{ if(typeof novRenderFranja==='function') novRenderFranja(); }catch(e){}
+  try{ if(typeof novAlEntrarAlHome==='function') novAlEntrarAlHome(); }catch(e){}
 }
 
 var _encantarCache = { key:null, ids:[] };
@@ -16677,9 +16815,9 @@ function renderFeedEncantar(){
       var cat = categoriaDeProducto(p);
       if(!ENCANTAR_CATEGORIAS.includes(cat)) return false;
       // Automotor: repuestos y accesorios sí; vehículos y maquinaria van a su propia fila
-      if(p._comercioTipo && VEHICULOS_TIPOS.includes(p._comercioTipo)) return false;
+      if(p._comercioTipo && VEHICULOS_TIPOS.includes(p._comercioTipo) && prodDelRubroPropio(p, {rubro:p._comercioRubro})) return false;
       // Inmobiliarias: las propiedades van a su propia fila
-      if(p._comercioTipo && INMOBILIARIA_TIPOS.includes(p._comercioTipo)) return false;
+      if(p._comercioTipo && INMOBILIARIA_TIPOS.includes(p._comercioTipo) && prodDelRubroPropio(p, {rubro:p._comercioRubro})) return false;
       return true;
     });
   }
@@ -18269,16 +18407,16 @@ function adminFiltrarPlanes(filtro){
 
 const PLANES_LABEL = {gracia:'🎁 Gracia', base:'🏪 Base', medio:'🚀 Medio', premium:'⭐ Premium', fijo:'Fijo', comision:'Comisión'};
 const PLANES_MONTO = {gracia:'Gratis', base:'$29.999/mes', medio:'$59.999/mes', premium:'$89.999/mes'};
-const PLANES_PRODS = {gracia:'Sin cargo · plan elegido', base:'15 productos', medio:'65 productos', premium:'150 productos'};
+const PLANES_PRODS = {gracia:'Sin cargo · plan elegido', base:'25 productos', medio:'75 productos', premium:'150 productos'};
 const PLANES_COLOR = {gracia:'#888', base:'#2563EB', medio:'#FC1820', premium:'#7C3AED', fijo:'#5C7355', comision:'#C99A3E'};
 
 /* ── Datos de los planes de tarifario (editables desde admin) ── */
 const TARIFARIO_DEFAULT = {
   planes:[
-    {id:'base', nombre:'Base', emoji:'🏪', color:'#2563EB', productos:15, precio:29999,
+    {id:'base', nombre:'Base', emoji:'🏪', color:'#2563EB', productos:25, precio:29999,
      desc:'Para empezar a vender online.',
      features:{ficha:true, geo:true, home:true, buscador:true, qr:true, rel:false, stat:false, statFull:false, banner:false, soporte:false}},
-    {id:'medio', nombre:'Medio', emoji:'🚀', color:'#FC1820', productos:65, precio:59999,
+    {id:'medio', nombre:'Medio', emoji:'🚀', color:'#FC1820', productos:75, precio:59999,
      desc:'El más elegido por los comercios.',
      features:{ficha:true, geo:true, home:true, buscador:true, qr:true, rel:true, stat:true, statFull:false, banner:false, soporte:false}},
     {id:'premium', nombre:'Premium', emoji:'⭐', color:'#7C3AED', productos:150, precio:89999,
@@ -19869,7 +20007,7 @@ async function admRenderComerciosDesktop(){
     _adminComercios=snap.docs.map(d=>({...d.data(),_docId:d.id})).filter(c=>c.estado!=='papelera').map(_admMarcarVacio);
     cont.innerHTML=`
       <div style="display:flex;gap:8px;margin-bottom:14px;align-items:center;flex-wrap:wrap;">
-        <input class="adm-search" style="max-width:260px;margin:0;" placeholder="Buscar comercio…" oninput="admFiltrarComerciosDesktop(this.value)" id="admSearchComercio">
+        <input class="adm-search" style="max-width:300px;margin:0;" placeholder="Buscar por nombre o WhatsApp…" oninput="admFiltrarComerciosDesktop(this.value)" id="admSearchComercio">
         <button class="adm-filter-btn active" onclick="admSetFiltroComercio('todos',this)">Todos</button>
         <button class="adm-filter-btn" onclick="admSetFiltroComercio('activos',this)">Activos</button>
         <button class="adm-filter-btn" onclick="admSetFiltroComercio('pendientes',this)">Pendientes</button>
@@ -19896,7 +20034,16 @@ function admFiltrarComerciosDesktop(q){
   if(window._admFiltroComercio==='vencidos')   lista=lista.filter(c=>{const d=planDiasRestantes(c);return d!==null&&d<0&&c.estado!=='baja_solicitada';});
   if(window._admFiltroComercio==='baja')       lista=lista.filter(c=>c.estado==='baja_solicitada');
   if(window._admFiltroComercio==='vidriera')   lista=lista.filter(c=>c.modo==='vitrina');
-  if(q) lista=lista.filter(c=>(c.nombre||'').toLowerCase().includes(q.toLowerCase()));
+  if(q){
+    // Busca por nombre o por número de WhatsApp/teléfono (ignora espacios, guiones, +54, 9, etc.)
+    const qt = q.toLowerCase().trim();
+    const qd = q.replace(/\D/g,'');
+    lista = lista.filter(c=>{
+      if((c.nombre||'').toLowerCase().includes(qt)) return true;
+      if(qd.length < 3) return false;
+      return [c.whatsapp, c.telefono].some(v=>String(v||'').replace(/\D/g,'').includes(qd));
+    });
+  }
   if(window._admOrdenIngreso){
     const t=c=>c.ultimoIngreso?new Date(c.ultimoIngreso).getTime():0;
     const dir=window._admOrdenIngreso==='asc'?1:-1;
@@ -20683,26 +20830,40 @@ function adSelPlan(plan, btn){
 }
 
 var _statsAdminCache = null;
-async function _contarColeccion(nombre){
+// Cuenta documentos de una colección (sin los de la papelera, igual que el dashboard de escritorio).
+// Usa conteo agregado (1 lectura) y, si el navegador/bloqueador lo impide, lee la colección con el mismo método seguro del escritorio.
+async function _contarColeccion(nombre, sinPapelera){
   try{
     var q = db.collection(nombre);
-    if(typeof q.count === 'function'){ var r = await q.count().get(); return r.data().count; }
-  }catch(e){}
-  var snap = await db.collection(nombre).get();
-  return snap.size;
+    if(typeof q.count === 'function'){
+      var total = (await q.count().get()).data().count;
+      if(!sinPapelera) return total;
+      var pap = (await db.collection(nombre).where('estado','==','papelera').count().get()).data().count;
+      return total - pap;
+    }
+  }catch(e){ console.warn('Conteo agregado falló para', nombre, e && e.message); }
+  var snap = await _getSrv(db.collection(nombre));
+  return sinPapelera ? snap.docs.filter(function(d){ return d.data().estado !== 'papelera'; }).length : snap.size;
 }
 async function adminCargarStats(){
   if(!firebaseListo) return;
-  try{
-    var ahora = Date.now();
-    if(!_statsAdminCache || ahora - _statsAdminCache.t > 5 * 60 * 1000){
-      var r = await Promise.all([_contarColeccion('comercios'), _contarColeccion('vendedores'), _contarColeccion('ventas')]);
-      _statsAdminCache = { t: ahora, c: r[0], v: r[1], vt: r[2] };
-    }
-    document.getElementById('statComercios').textContent = _statsAdminCache.c;
-    document.getElementById('statVendedores').textContent = _statsAdminCache.v;
-    document.getElementById('statVentas').textContent = _statsAdminCache.vt;
-  }catch(e){ console.error('adminCargarStats:', e); }
+  var ahora = Date.now();
+  if(_statsAdminCache && ahora - _statsAdminCache.t <= 5 * 60 * 1000){
+    _admPintarStats(_statsAdminCache); return;
+  }
+  var res = await Promise.allSettled([_contarColeccion('comercios', true), _contarColeccion('vendedores', true), _contarColeccion('ventas', false)]);
+  var datos = { t: ahora,
+    c: res[0].status==='fulfilled' ? res[0].value : null,
+    v: res[1].status==='fulfilled' ? res[1].value : null,
+    vt: res[2].status==='fulfilled' ? res[2].value : null };
+  res.forEach(function(r,i){ if(r.status!=='fulfilled') console.error('adminCargarStats', ['comercios','vendedores','ventas'][i], r.reason); });
+  // Solo se guarda en caché si salió todo bien; si falló algo, se vuelve a intentar la próxima vez
+  if(datos.c!==null && datos.v!==null && datos.vt!==null) _statsAdminCache = datos; else _statsAdminCache = null;
+  _admPintarStats(datos);
+}
+function _admPintarStats(d){
+  var set = function(id, v){ var el = document.getElementById(id); if(el) el.textContent = (v===null || v===undefined) ? '—' : v; };
+  set('admStatComercios', d.c); set('admStatVendedores', d.v); set('admStatVentas', d.vt);
 }
 
 // ---- COMERCIOS ----
@@ -26667,42 +26828,23 @@ document.addEventListener('DOMContentLoaded', function(){
 })();
 
 
-/* ============ AVISOS DE NOVEDADES (cartelito sobre el menú de abajo) ============
-   Cada ~45 s consulta solo lo NUEVO (productos con creadoEn, comercios/profesionales con
-   fechaAprobacion posteriores a la última revisión). Un solo aviso por vuelta; si hay varias, se agrupan. */
+/* ============ RECIÉN PUBLICADO (franja del Home) ============
+   Se arma con lo que la app ya tiene cargado (productos con creadoEn, comercios/profesionales con fechaAprobacion,
+   de las últimas 24 h). Para sumar lo que se publica mientras la app está abierta, hace una consulta liviana
+   (solo trae lo posterior a la última revisión) en estos momentos:
+     · al volver a la app desde otra,
+     · al entrar al Home, si pasaron más de 3 min desde la última revisión,
+     · cada 5 min, únicamente si el Home está a la vista. */
 (function(){
-  var KEY = 'puent_nov_desde';
-  var INTERVALO = 45000, PRIMERA = 25000, VISIBLE_MS = 7000, MAX_RECIENTES = 30;
-  var desde = null, timer = null, hideT = null, vistos = {}, recientes = [], _items = [];
-  function ls(a,k,v){ try{ if(a==='g') return localStorage.getItem(k); localStorage.setItem(k,v); }catch(e){ return null; } }
+  var INTERVALO = 5*60*1000, MIN_ENTRE_REVISIONES = 3*60*1000, VENTANA = 24*3600*1000, MAX_FRANJA = 10;
+  var desde = new Date().toISOString(), ultima = Date.now(), revisando = false, recientes = [];
   function esc(t){ return (typeof vitEsc==='function') ? vitEsc(t) : String(t==null?'':t).replace(/[&<>"]/g,function(m){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m];}); }
-  function iniciarDesde(){
-    var g = ls('g', KEY), ahora = Date.now();
-    var t = g ? Date.parse(g) : NaN;
-    desde = (!isNaN(t) && ahora - t < 24*3600*1000) ? g : new Date(ahora).toISOString();
-  }
-  function guardarDesde(iso){ desde = iso; ls('s', KEY, iso); }
+  function precioTxt(p){ if(p.sinPrecio || p.precio==null || p.precio==='') return ''; var n = Number(p.precio); return isNaN(n) ? '' : '$ ' + n.toLocaleString('es-AR'); }
+  function nombreComercio(id){ var c = (state.comercios||[]).find(function(x){ return x.id===id || x._docId===id; }); return c ? c.nombre : ''; }
+  function enVentana(v){ var t = v ? Date.parse(v) : NaN; return !isNaN(t) && (Date.now() - t) < VENTANA && t <= Date.now() + 3600000; }
 
-  // estilos + elementos
   var st = document.createElement('style');
   st.textContent =
-   '#novToast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));width:calc(100% - 20px);max-width:460px;transform:translate(-50%,140%);opacity:0;z-index:45;'+
-   'border-radius:18px;padding:10px 12px;display:flex;gap:11px;align-items:center;cursor:pointer;color:#fff;border:1px solid rgba(255,255,255,.08);'+
-   'box-shadow:0 8px 22px rgba(0,0,0,.4);transition:transform .38s cubic-bezier(.2,.9,.3,1),opacity .3s;pointer-events:none;overflow:hidden;-webkit-tap-highlight-color:transparent;}'+
-   '#novToast.show{transform:translate(-50%,0);opacity:1;pointer-events:auto;}'+
-   '#novToast .nvt{width:46px;height:46px;border-radius:12px;flex:none;display:flex;align-items:center;justify-content:center;font-size:23px;overflow:hidden;background:rgba(255,255,255,.14);}'+
-   '#novToast .nvt img{width:100%;height:100%;object-fit:cover;}'+
-   '#novToast .nvx{flex:1;min-width:0;}'+
-   '#novToast small{display:block;font-size:10.5px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;opacity:.7;}'+
-   '#novToast strong{display:block;font-size:14px;line-height:1.25;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}'+
-   '#novToast .nvs{display:block;font-size:12px;opacity:.8;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}'+
-   '#novToast .nvg{font-size:20px;opacity:.6;flex:none;}'+
-   '#novToast .nvc{position:absolute;top:4px;right:6px;width:22px;height:22px;border-radius:50%;font-size:11px;display:flex;align-items:center;justify-content:center;opacity:.55;}'+
-   '#novToast .nvb{position:absolute;left:12px;right:12px;bottom:0;height:3px;background:rgba(255,255,255,.15);border-radius:3px;overflow:hidden;}'+
-   '#novToast .nvb b{display:block;height:100%;width:100%;background:rgba(255,255,255,.7);transform-origin:left;}'+
-   '#novToast.show .nvb b{animation:novBar '+VISIBLE_MS+'ms linear forwards;}'+
-   '@keyframes novBar{from{transform:scaleX(1)}to{transform:scaleX(0)}}'+
-   '#srTFloatWrap{transition:bottom .35s cubic-bezier(.2,.9,.3,1);}'+
    '#novLista{position:fixed;inset:0;z-index:700;background:rgba(15,20,35,.45);display:none;align-items:flex-end;justify-content:center;}'+
    '#novLista.show{display:flex;}'+
    '#novLista .nvp{background:#fff;width:100%;max-width:480px;max-height:75vh;overflow:auto;border-radius:20px 20px 0 0;padding:16px 14px calc(18px + env(safe-area-inset-bottom));}'+
@@ -26710,47 +26852,33 @@ document.addEventListener('DOMContentLoaded', function(){
    '#novLista .nvr{display:flex;gap:11px;align-items:center;padding:10px 4px;border-bottom:.5px solid #e6e6ea;cursor:pointer;}'+
    '#novLista .nvr .nvt{width:42px;height:42px;border-radius:11px;flex:none;display:flex;align-items:center;justify-content:center;font-size:21px;overflow:hidden;}'+
    '#novLista .nvr .nvt img{width:100%;height:100%;object-fit:cover;}'+
-   '#novLista .nvr div{min-width:0;} #novLista .nvr b{display:block;font-size:14px;} #novLista .nvr span{font-size:12px;color:#6b7385;}';
+   '#novLista .nvr div{min-width:0;} #novLista .nvr b{display:block;font-size:14px;} #novLista .nvr span{font-size:12px;color:#6b7385;}'+
+   '#novFranja .nvf-t{display:flex;justify-content:space-between;align-items:center;padding:0 16px;margin-top:-14px;}'+
+   '#novFranja .nvf-t b{font-size:16px;font-weight:800;}'+
+   '#novFranja .nvf-t span{font-size:12px;font-weight:700;color:#fff;background:#fc1820;border-radius:14px;padding:5px 11px;cursor:pointer;}'+
+   '#novFranja .nvf-s{display:flex;gap:10px;overflow-x:auto;padding:10px 16px 18px;scroll-snap-type:x proximity;scroll-padding-left:16px;scrollbar-width:none;-webkit-overflow-scrolling:touch;}'+
+   '#novFranja .nvf-s::-webkit-scrollbar{display:none;}'+
+   '#novFranja .nvf-c{flex:none;width:112px;scroll-snap-align:start;cursor:pointer;}'+
+   '#novFranja .nvf-i{height:84px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:32px;overflow:hidden;position:relative;}'+
+   '#novFranja .nvf-i img{width:100%;height:100%;object-fit:cover;}'+
+   '#novFranja .nvf-n{position:absolute;top:6px;left:6px;background:#fc1820;color:#fff;font-size:9px;font-weight:800;border-radius:8px;padding:2px 7px;}'+
+   '#novFranja .nvf-c b{display:block;font-size:12px;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}'+
+   '#novFranja .nvf-c em{display:block;font-style:normal;font-size:11px;color:#6b7385;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}';
   document.head.appendChild(st);
-  var el = document.createElement('div'); el.id = 'novToast';
-  el.setAttribute('role','status');
-  el.addEventListener('click', function(e){ if(e.target.closest('.nvc')){ ocultar(); return; } tocar(); });
-  var y0=null;
-  el.addEventListener('touchstart', function(e){ y0 = e.touches[0].clientY; }, {passive:true});
-  el.addEventListener('touchend', function(e){ if(y0!=null && e.changedTouches[0].clientY - y0 > 28){ ocultar(); e.preventDefault(); } y0=null; });
   var lista = document.createElement('div'); lista.id = 'novLista';
   lista.addEventListener('click', function(e){ if(e.target===lista) lista.classList.remove('show'); });
-  function montar(){ if(!document.body) return setTimeout(montar,200); document.body.appendChild(el); document.body.appendChild(lista); }
+  function montar(){ if(!document.body) return setTimeout(montar,200); document.body.appendChild(lista); }
   montar();
 
-  function srT(arriba){ var w = document.getElementById('srTFloatWrap'); if(w) w.style.bottom = arriba ? 'calc(168px + env(safe-area-inset-bottom))' : ''; }
-  function ocultar(){ clearTimeout(hideT); el.classList.remove('show'); srT(false); }
-
-  var PAST = {producto:'#1a1d26', comercio:'#1a1d26', pro:'#1a1d26', grupo:'#1a1d26'};
-  var THB = {producto:'#3a2f22', comercio:'#1f3a2b', pro:'#2c2a4a', grupo:'#4a3f1c'};
+  var THB = {producto:'#f3d9b8', comercio:'#cfe9d9', pro:'#d9d6f5'};
   function foto(it){ var u = it.img; if(u && /^(https?:|data:image)/.test(u)) return '<img src="'+esc(u)+'" alt="" loading="lazy">'; return it.emoji; }
-  function mostrar(tipo, rotulo, titulo, sub, thumbHtml, esIt){
-    el.style.background = PAST[tipo];
-    el.innerHTML = '<div class="nvc">✕</div><div class="nvt" style="background:'+THB[tipo]+'">'+thumbHtml+'</div><div class="nvx"><small>'+esc(rotulo)+'</small><strong>'+esc(titulo)+'</strong><span class="nvs">'+esc(sub)+'</span></div><div class="nvg">›</div><div class="nvb"><b></b></div>';
-    el._tipo = tipo;
-    void el.offsetWidth;
-    el.classList.add('show'); srT(true);
-    clearTimeout(hideT); hideT = setTimeout(ocultar, VISIBLE_MS);
-  }
-  function precioTxt(p){ if(p.sinPrecio || p.precio==null || p.precio==='') return ''; var n = Number(p.precio); return isNaN(n) ? '' : '$ ' + n.toLocaleString('es-AR'); }
-  function nombreComercio(id){ var c = (state.comercios||[]).find(function(x){ return x.id===id || x._docId===id; }); return c ? c.nombre : ''; }
-
   function abrirItem(it){
-    ocultar(); lista.classList.remove('show');
+    lista.classList.remove('show');
     try{
       if(it.tipo==='producto'){ if(typeof abrirProducto==='function') abrirProducto(it.id); }
       else if(it.tipo==='comercio'){ if(typeof verProductosDeLocal==='function') verProductosDeLocal(it.id); }
       else if(it.tipo==='pro'){ if(typeof rlAbrirFicha==='function') rlAbrirFicha(it.id); }
     }catch(e){ console.warn('novedades:', e); }
-  }
-  function tocar(){
-    if(el._tipo==='grupo'){ ocultar(); abrirLista(); return; }
-    if(_items.length) abrirItem(_items[0]);
   }
   window.novAbrirIdx = function(i){ if(recientes[i]) abrirItem(recientes[i]); };
   function abrirLista(){
@@ -26761,12 +26889,9 @@ document.addEventListener('DOMContentLoaded', function(){
     lista.innerHTML = h + '</div>'; lista.classList.add('show');
   }
 
-
   // ---- Franja "Recién publicado" en el Home ----
-  // Solo se muestra si hay al menos 1 PRODUCTO publicado en las últimas 24 h (los viejos no tienen fecha).
-  // Con eso activa, suma también comercios y profesionales aprobados en las últimas 24 h.
-  var VENTANA = 24*3600*1000, MAX_FRANJA = 10;
-  function enVentana(v){ var t = v ? Date.parse(v) : NaN; return !isNaN(t) && (Date.now() - t) < VENTANA && t <= Date.now() + 3600000; }
+  // Solo se muestra si hay al menos 1 PRODUCTO publicado en las últimas 24 h. Con eso activa, suma también
+  // comercios y profesionales aprobados en las últimas 24 h.
   function itemsFranja(){
     var prods = (state.productos||[]).filter(function(p){ return p && p.nombre && p.estado!=='papelera' && enVentana(p.creadoEn); })
       .sort(function(a,b){ return Date.parse(b.creadoEn) - Date.parse(a.creadoEn); });
@@ -26779,20 +26904,6 @@ document.addEventListener('DOMContentLoaded', function(){
     its.sort(function(a,b){ return b.t - a.t; });
     return its.slice(0, MAX_FRANJA);
   }
-  var _stF = document.createElement('style');
-  _stF.textContent =
-   '#novFranja .nvf-t{display:flex;justify-content:space-between;align-items:center;padding:14px 16px 0;}'+
-   '#novFranja .nvf-t b{font-size:16px;font-weight:800;}'+
-   '#novFranja .nvf-t span{font-size:12px;font-weight:700;color:#fff;background:#fc1820;border-radius:14px;padding:5px 11px;cursor:pointer;}'+
-   '#novFranja .nvf-s{display:flex;gap:10px;overflow-x:auto;padding:10px 16px 2px;scroll-snap-type:x proximity;scrollbar-width:none;-webkit-overflow-scrolling:touch;}'+
-   '#novFranja .nvf-s::-webkit-scrollbar{display:none;}'+
-   '#novFranja .nvf-c{flex:none;width:112px;scroll-snap-align:start;cursor:pointer;}'+
-   '#novFranja .nvf-i{height:84px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:32px;overflow:hidden;position:relative;}'+
-   '#novFranja .nvf-i img{width:100%;height:100%;object-fit:cover;}'+
-   '#novFranja .nvf-n{position:absolute;top:6px;left:6px;background:#fc1820;color:#fff;font-size:9px;font-weight:800;border-radius:8px;padding:2px 7px;}'+
-   '#novFranja .nvf-c b{display:block;font-size:12px;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}'+
-   '#novFranja .nvf-c em{display:block;font-style:normal;font-size:11px;color:#6b7385;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}';
-  document.head.appendChild(_stF);
   var _franjaIts = [];
   window.novRenderFranja = function(){
     var box = document.getElementById('novFranja'); if(!box) return;
@@ -26800,91 +26911,51 @@ document.addEventListener('DOMContentLoaded', function(){
     if(!_franjaIts.length){ box.style.display = 'none'; box.innerHTML = ''; return; }
     var h = '<div class="nvf-t"><b>✨ Recién publicado</b><span onclick="novVerTodo()">Ver todo</span></div><div class="nvf-s">';
     _franjaIts.forEach(function(it,i){
-      var im = (it.img && /^(https?:|data:image)/.test(it.img)) ? '<img src="'+esc(it.img)+'" alt="" loading="lazy">' : it.emoji;
-      h += '<div class="nvf-c" onclick="novFranjaAbrir('+i+')"><div class="nvf-i" style="background:'+({producto:'#f3d9b8',comercio:'#cfe9d9',pro:'#d9d6f5'}[it.tipo])+'">'+im+(i<3?'<div class="nvf-n">NUEVO</div>':'')+'</div><b>'+esc(it.titulo)+'</b><em>'+esc(it.sub||it.rotulo)+'</em></div>';
+      h += '<div class="nvf-c" onclick="novFranjaAbrir('+i+')"><div class="nvf-i" style="background:'+THB[it.tipo]+'">'+foto(it)+(i<3?'<div class="nvf-n">NUEVO</div>':'')+'</div><b>'+esc(it.titulo)+'</b><em>'+esc(it.sub||it.rotulo)+'</em></div>';
     });
     box.innerHTML = h + '</div>'; box.style.display = '';
   };
   window.novFranjaAbrir = function(i){ if(_franjaIts[i]) abrirItem(_franjaIts[i]); };
   window.novVerTodo = function(){ recientes = _franjaIts.slice(); abrirLista(); };
 
-  function esMio(tipo, d){
-    if(window._novIgnorarMio) return false;
-    var u = state.currentUser; if(!u) return false;
-    var uid = u.uid; if(!uid) return false;
-    if(tipo==='producto') return d.ownerUid===uid || d.comercioId===u.id || d.comercioId===u._docId || d.comercioId===uid;
-    return d.uid===uid || d._docId===uid || d.id===u.id;
-  }
-
+  // ---- Actualización liviana: solo trae lo publicado desde la última revisión ----
   async function revisar(){
+    if(revisando) return;
     try{
-      if(document.hidden || typeof firebaseListo==='undefined' || !firebaseListo || !db){ console.info('[novedades] omitida (app oculta o Firebase no listo)'); return; }
-      var w = document.getElementById('srTFloatWrap'); if(w && w.style.display==='none') return; // splash / admin
-      if(el.classList.contains('show') || lista.classList.contains('show')) return;
+      if(document.hidden || typeof firebaseListo==='undefined' || !firebaseListo || !db) return;
+      revisando = true; ultima = Date.now();
       var ini = new Date().toISOString();
       var base = new Date(Date.parse(desde) - 5000).toISOString();
       var rs = await Promise.allSettled([
         db.collection('productos').where('creadoEn','>',base).limit(25).get(),
         db.collection('comercios').where('fechaAprobacion','>',base).limit(25).get()
       ]);
-      var nuevos = [], agregado = false;
+      var agregado = false;
       if(rs[1].status==='fulfilled') rs[1].value.forEach(function(doc){
-        var d = doc.data(); var k = 'c'+doc.id;
-        if(vistos[k]) return; vistos[k]=1;
+        var d = doc.data();
         if(d.estado==='papelera' || !d.nombre || d.aprobado===false) return;
         if(d.viaEmail && d.emailVerificado===false && d.aprobado!==true) return;
         var c = Object.assign({}, d, {id:d.id||doc.id, _docId:doc.id});
-        if(esMio('comercio', c)) return;
         var esPro = (typeof esProfesional==='function') && esProfesional(c);
         var lst = esPro ? (state.profesionales = state.profesionales||[]) : state.comercios;
         if(!lst.some(function(x){ return x._docId===c._docId || x.id===c.id; })){ lst.push(c); agregado = true; }
-        if(esPro){
-          var of = (c.oficios && c.oficios[0] && (c.oficios[0].nombre||c.oficios[0])) || (typeof proEspecialidad==='function' ? proEspecialidad(c) : '') || 'Oficios';
-          nuevos.push({tipo:'pro', id:(typeof rlIdDe==='function'?rlIdDe(c):c._docId), rotulo:'Nuevo en Red Local', titulo:c.nombre, sub:String(of||'Oficios')+(c.ciudad?' · '+c.ciudad:''), img:c.img, emoji:'🧰'});
-        } else {
-          nuevos.push({tipo:'comercio', id:c.id, rotulo:'Se sumó hoy', titulo:c.nombre, sub:[c.rubro, c.ciudad].filter(Boolean).join(' · '), img:c.img||c.logo, emoji:'🏪'});
-        }
       });
       if(rs[0].status==='fulfilled') rs[0].value.forEach(function(doc){
-        var d = doc.data(); var k = 'p'+doc.id;
-        if(vistos[k]) return; vistos[k]=1;
+        var d = doc.data();
         if(d.estado==='papelera' || !d.nombre) return;
         var p = Object.assign({}, d, {id:d.id||doc.id});
-        if(esMio('producto', p)) return;
         if(!state.productos.some(function(x){ return x.id===p.id; })){ state.productos.push(p); agregado = true; }
-        var pr = precioTxt(p), cn = nombreComercio(p.comercioId);
-        nuevos.push({tipo:'producto', id:p.id, rotulo:'Nuevo producto', titulo:p.nombre, sub:[cn, pr].filter(Boolean).join(' · '), img:p.img, emoji:'🛍️'});
       });
-      console.info('[novedades] revisión: productos '+(rs[0].status==='fulfilled'?rs[0].value.size:'ERROR '+(rs[0].reason&&rs[0].reason.message))+', comercios '+(rs[1].status==='fulfilled'?rs[1].value.size:'ERROR '+(rs[1].reason&&rs[1].reason.message))+', avisos '+nuevos.length+', desde '+base);
-      guardarDesde(ini);
+      desde = ini;
+      if(agregado){ try{ aplicarLimitePlanProductos(); }catch(e){} }
       if(agregado){ try{ renderFeed(); }catch(e){} }
       try{ novRenderFranja(); }catch(e){}
-      if(!nuevos.length) return;
-      recientes = nuevos.concat(recientes).slice(0, MAX_RECIENTES);
-      _items = nuevos;
-      if(nuevos.length===1){
-        var it = nuevos[0]; mostrar(it.tipo, it.rotulo, it.titulo, it.sub, foto(it));
-      } else {
-        var np = nuevos.filter(function(x){return x.tipo==='producto';}).length;
-        var nc = nuevos.filter(function(x){return x.tipo==='comercio';}).length;
-        var nr = nuevos.filter(function(x){return x.tipo==='pro';}).length;
-        var partes = [];
-        if(np) partes.push(np+(np===1?' producto':' productos'));
-        if(nc) partes.push(nc+(nc===1?' comercio':' comercios'));
-        if(nr) partes.push(nr+(nr===1?' profesional':' profesionales'));
-        var tit = partes.join(', ').replace(/, ([^,]*)$/, ' y $1') + (nuevos.length>1 ? ' nuevos' : ' nuevo');
-        mostrar('grupo', 'Hoy en PuenT', tit, 'Tocá para ver las novedades', '✨');
-      }
     }catch(e){ console.warn('[novedades] error', e); }
+    finally{ revisando = false; }
   }
-
-  function arrancar(){
-    iniciarDesde();
-    setTimeout(function(){ revisar(); timer = setInterval(revisar, INTERVALO); }, PRIMERA);
-    document.addEventListener('visibilitychange', function(){ if(!document.hidden) setTimeout(revisar, 1500); });
-  }
-  arrancar();
-  // Prueba manual desde la consola: novDebug(48) mira las últimas 48 h e incluye lo propio
-  window.novDebug = function(horas){ window._novIgnorarMio = true; vistos = {}; desde = new Date(Date.now() - (horas||24)*3600*1000).toISOString(); ocultar(); lista.classList.remove('show'); return revisar(); };
+  // Al entrar al Home (lo llama renderHomeTab): revisa solo si pasaron más de 3 min
+  window.novAlEntrarAlHome = function(){ if(Date.now() - ultima > MIN_ENTRE_REVISIONES) revisar(); };
+  document.addEventListener('visibilitychange', function(){ if(!document.hidden && Date.now() - ultima > MIN_ENTRE_REVISIONES) setTimeout(revisar, 1200); });
+  setInterval(function(){ var f = document.getElementById('feedHomeView'); if(f && f.offsetParent !== null) revisar(); }, INTERVALO);
 })();
 </script>
