@@ -1651,9 +1651,9 @@ input,select,textarea{font-family:inherit; font-size:14.5px;}
         </div>
         <div><label class="rp-label">Tu especialidad o detalle <span style="font-weight:500;color:#888;">(opcional)</span></label>
           <input id="rpEspecialidad" class="rp-input" type="text" maxlength="80" placeholder="Ej: Oftalmólogo, Instalador solar, Safari en lancha"></div>
-        <div><label class="rp-label">Matrícula <span id="rpMatriculaTag" style="font-weight:500;color:#888;">(opcional)</span></label>
+        <div><label class="rp-label"><span id="rpMatriculaRotulo">Matrícula</span> <span id="rpMatriculaTag" style="font-weight:500;color:#888;">(opcional)</span></label>
           <input id="rpMatricula" class="rp-input" type="text" placeholder="Ej: MP 1234">
-          <div style="font-size:11.5px;color:#888;margin-top:4px;line-height:1.4;">Se muestra en tu perfil como “declarada por el profesional”. PuenT no la verifica.</div></div>
+          <div id="rpMatriculaAyuda" style="font-size:11.5px;color:#888;margin-top:4px;line-height:1.4;">Se muestra en tu perfil como “declarada por el profesional”. Si PuenT la revisa y está en orden, aparece con el tilde ✅ Verificada.</div></div>
         <div><label class="rp-label">Zona donde atendés:</label>
           <input id="rpZona" class="rp-input" type="text" placeholder="Ej: La Paz y alrededores"></div>
         <label style="display:flex;align-items:center;gap:10px;font-size:13.5px;font-weight:600;color:#333;cursor:pointer;">
@@ -1661,6 +1661,20 @@ input,select,textarea{font-family:inherit; font-size:14.5px;}
         </label>
         <div><label class="rp-label">Contanos qué hacés <span style="font-weight:500;color:#888;">(opcional)</span></label>
           <textarea id="rpDescripcion" class="rp-input" rows="3" maxlength="400" placeholder="Ej: Instalaciones y reparaciones eléctricas, urgencias, presupuesto sin cargo." style="resize:vertical;"></textarea></div>
+        <div><label class="rp-label"><span id="rpPrecioRotulo">Precio orientativo</span> <span style="font-weight:500;color:#888;">(opcional)</span></label>
+          <input id="rpPrecio" class="rp-input" type="text" maxlength="60" placeholder="Ej: Desde $15.000 la visita"></div>
+        <label id="rpBloquePresup" style="display:flex;align-items:center;gap:10px;font-size:13.5px;font-weight:600;color:#333;cursor:pointer;">
+          <input type="checkbox" id="rpPresupGratis" style="width:20px;height:20px;accent-color:#FC1820;flex-shrink:0;"> Presupuesto sin cargo
+        </label>
+        <div id="rpBloqueTur" style="display:none;flex-direction:column;gap:14px;background:#F0FAF8;border:1.5px solid #BFE5DF;border-radius:14px;padding:14px;">
+          <div style="font-size:12.5px;font-weight:800;color:#0D6F66;">🏖️ Datos de tu salida o actividad</div>
+          <div><label class="rp-label">Duración <span style="font-weight:500;color:#888;">(opcional)</span></label>
+            <input id="rpDuracion" class="rp-input" type="text" maxlength="40" placeholder="Ej: 3 horas, medio día, 2 días"></div>
+          <div><label class="rp-label">Cantidad de personas <span style="font-weight:500;color:#888;">(opcional)</span></label>
+            <input id="rpCapacidad" class="rp-input" type="text" maxlength="40" placeholder="Ej: Hasta 6 personas"></div>
+          <div><label class="rp-label">Qué incluye <span style="font-weight:500;color:#888;">(opcional)</span></label>
+            <textarea id="rpIncluye" class="rp-input" rows="2" maxlength="200" placeholder="Ej: Lancha, equipo de pesca, guía y refrigerio" style="resize:vertical;"></textarea></div>
+        </div>
         <div><label class="rp-label">WhatsApp:</label>
           <input id="rpCelular" class="rp-input" type="tel" placeholder="Ej: 3437000000 (sin 0 ni 15)" autocomplete="tel"></div>
         <div><label class="rp-label">Otro teléfono <span style="font-weight:500;color:#888;">(opcional)</span></label>
@@ -5929,7 +5943,8 @@ function proIrRegistro(){
   _rpModo = 'registro';
   rpRenderOficios([]);
   rpGaleriaReset([]);
-  ['rpInstagram','rpFacebook','rpWeb'].forEach(function(id){ const e = document.getElementById(id); if(e) e.value = ''; });
+  ['rpInstagram','rpFacebook','rpWeb','rpPrecio','rpDuracion','rpCapacidad','rpIncluye'].forEach(function(id){ const e = document.getElementById(id); if(e) e.value = ''; });
+  { const pg = document.getElementById('rpPresupGratis'); if(pg) pg.checked = false; }
   showScreen('registro-profesional');
   rpMostrarPaso(1);
 }
@@ -5963,6 +5978,16 @@ function rpActualizarMatricula(){
   tag.textContent = obliga ? '(obligatoria para tu rubro)' : '(opcional)';
   tag.style.color = obliga ? '#D6101A' : '#888';
   tag.style.fontWeight = obliga ? '700' : '500';
+  // Según los grupos elegidos: turismo pide "habilitación" y datos de la salida; los demás, presupuesto sin cargo
+  const grupos = elegidos.map(function(n){ const i = profItemInfo(n); return i ? i.g.id : ''; });
+  const hayTur = grupos.indexOf('tur') >= 0, soloTur = hayTur && grupos.every(function(g){ return g === 'tur'; });
+  const set = function(id, fn){ const e = document.getElementById(id); if(e) fn(e); };
+  set('rpMatriculaRotulo', function(e){ e.textContent = soloTur ? 'Habilitación' : (hayTur ? 'Matrícula / habilitación' : 'Matrícula'); });
+  set('rpMatricula', function(e){ e.placeholder = soloTur ? 'Ej: Guía de turismo Nº 123 / habilitación provincial' : 'Ej: MP 1234'; });
+  set('rpMatriculaAyuda', function(e){ e.textContent = (soloTur ? 'Si tu actividad requiere guía o prestador habilitado, cargalo acá. ' : '') + 'Se muestra en tu perfil como “declarada por el profesional”. Si PuenT la revisa y está en orden, aparece con el tilde ✅ Verificada.'; });
+  set('rpBloqueTur', function(e){ e.style.display = hayTur ? 'flex' : 'none'; });
+  set('rpBloquePresup', function(e){ e.style.display = (elegidos.length && soloTur) ? 'none' : 'flex'; });
+  set('rpPrecioRotulo', function(e){ e.textContent = hayTur ? 'Precio orientativo (por persona o por salida)' : 'Precio orientativo'; });
 }
 function rpMostrarPaso(n){
   _rpPaso = n;
@@ -6029,9 +6054,15 @@ function rpLeerDatos(){
     descripcion: g('rpDescripcion'), whatsapp: whatsapp, telefono: g('rpTelefono') || whatsapp,
     horario: g('rpHorario'), provincia: g('rpProvincia') || 'Entre Ríos', ciudad: ciudad,
     instagram: g('rpInstagram'), facebook: g('rpFacebook'), web: g('rpWeb'),
-    galeria: _rpGaleria.slice(0, RP_GAL_MAX)
+    galeria: _rpGaleria.slice(0, RP_GAL_MAX),
+    proPrecio: g('rpPrecio').slice(0,60),
+    proPresupuestoGratis: !!document.getElementById('rpPresupGratis')?.checked && !(oficios.length && oficios.every(function(n){ const i = profItemInfo(n); return i && i.g.id === 'tur'; })),
+    proDuracion: hayTurForm(oficios) ? g('rpDuracion').slice(0,40) : '',
+    proCapacidad: hayTurForm(oficios) ? g('rpCapacidad').slice(0,40) : '',
+    proIncluye: hayTurForm(oficios) ? g('rpIncluye').slice(0,200) : ''
   };
 }
+function hayTurForm(oficios){ return (oficios || []).some(function(n){ const i = profItemInfo(n); return i && i.g.id === 'tur'; }); }
 function rpAvanzarPaso2(){
   const d = rpLeerDatos();
   if(!d) return;
@@ -6147,6 +6178,8 @@ function proAbrirEditar(){
   set('rpEspecialidad', proEspecialidad(u));
   set('rpNombre', u.nombre); set('rpMatricula', u.matricula); set('rpZona', u.zona);
   set('rpDescripcion', u.descripcion); set('rpCelular', u.whatsapp || u.telefono);
+  set('rpPrecio', u.proPrecio); set('rpDuracion', u.proDuracion); set('rpCapacidad', u.proCapacidad); set('rpIncluye', u.proIncluye);
+  { const pg = document.getElementById('rpPresupGratis'); if(pg) pg.checked = !!u.proPresupuestoGratis; }
   set('rpInstagram', u.instagram); set('rpFacebook', u.facebook); set('rpWeb', u.web);
   rpGaleriaReset(u.galeria);
   set('rpTelefono', u.telefono && u.telefono !== u.whatsapp ? u.telefono : ''); set('rpHorario', u.horario);
@@ -6162,6 +6195,7 @@ async function rpGuardarPerfil(d){
   const u = state.currentUser;
   if(!u){ toast('Se perdió la sesión, volvé a ingresar.'); return; }
   const datos = Object.assign({}, d, { perfilCompleto: true, registroCompletado: true });
+  if(u.matriculaVerificada && String(d.matricula || '').trim() !== String(u.matricula || '').trim()) datos.matriculaVerificada = false;
   const logo = fotosCargadas['rpLogo'];
   if(logo) datos.img = logo;
   try{
@@ -6201,7 +6235,7 @@ function proRenderPanel(){
   cont.innerHTML = estado + plan +
     '<div class="card" style="padding:16px;margin-bottom:12px;"><div style="display:flex;gap:14px;align-items:center;margin-bottom:12px;">' + logo + '<div><div style="font-size:17px;font-weight:800;color:var(--navy);">' + vitEsc(u.nombre || '') + '</div><div style="font-size:12px;color:var(--muted);">' + vitEsc(u.ciudad || '') + '</div></div></div>' +
     '<div>' + chips + '</div>' +
-    fila('Especialidad', proEspecialidad(u)) + fila('Matrícula', u.matricula) + fila('Zona', u.zona) + fila('A domicilio', u.atiendeDomicilio ? 'Sí' : '') +
+    fila('Especialidad', proEspecialidad(u)) + fila(proRotuloMatricula(u) + (u.matriculaVerificada ? ' ✅ Verificada' : ''), u.matricula) + fila('Precio orientativo', u.proPrecio) + fila('Presupuesto', u.proPresupuestoGratis ? 'Sin cargo' : '') + fila('Duración', u.proDuracion) + fila('Cantidad de personas', u.proCapacidad) + fila('Qué incluye', u.proIncluye) + fila('Zona', u.zona) + fila('A domicilio', u.atiendeDomicilio ? 'Sí' : '') +
     fila('WhatsApp', u.whatsapp) + fila('Teléfono', u.telefono !== u.whatsapp ? u.telefono : '') + fila('Horario', u.horario) + fila('Descripción', u.descripcion) + '</div>' +
     (proValoracionActiva(u)
       ? '<div class="card" style="padding:14px 16px;margin-bottom:12px;"><div style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:8px;">Tus valoraciones</div>' + valChipHTML(u.uid) + '</div>' +
@@ -6315,6 +6349,11 @@ function rlRenderLista(){
   cont.innerHTML = lista.map(rlCardHTML).join('');
 }
 function rlIdDe(c){ return c._docId || c.id || c.uid; }
+function proRotuloMatricula(c){
+  const ns = proOficiosNorm(c);
+  const soloTur = ns.length && ns.every(function(n){ const i = profItemInfo(n); return i && i.g.id === 'tur'; });
+  return soloTur ? 'Habilitación' : 'Matrícula';
+}
 function rlChipsHTML(c, max){
   const ns = proOficiosNorm(c);
   const mostrar = (max ? ns.slice(0, max) : ns).map(function(n){
@@ -6326,7 +6365,7 @@ function rlChipsHTML(c, max){
 function rlCardHTML(c){
   const id = rlIdDe(c);
   const esp = proEspecialidad(c);
-  const meta = [c.zona ? '📍 ' + vitEsc(c.zona) : (c.ciudad ? '📍 ' + vitEsc(c.ciudad) : ''), c.atiendeDomicilio ? '🏠 A domicilio' : ''].filter(Boolean).join(' · ');
+  const meta = [c.zona ? '📍 ' + vitEsc(c.zona) : (c.ciudad ? '📍 ' + vitEsc(c.ciudad) : ''), c.atiendeDomicilio ? '🏠 A domicilio' : '', c.proPrecio ? '💲 ' + vitEsc(c.proPrecio) : '', c.matriculaVerificada ? '✅ Verificado' : ''].filter(Boolean).join(' · ');
   const ns = proOficiosNorm(c); const i0 = ns.length ? profItemInfo(ns[0]) : null;
   const logo = c.img ? '<img src="' + c.img + '" alt="" loading="lazy">' : (i0 ? i0.it.e : '🧰');
   const tel = (c.telefono || c.whatsapp || '').replace(/[^\d+]/g,'');
@@ -6390,7 +6429,7 @@ function rlAbrirFicha(id){
     (c.descripcion ? '<div style="background:#F7F8FB;border-radius:16px;padding:14px;font-size:13.5px;line-height:1.6;color:#333;margin-bottom:12px;">' + vitEsc(c.descripcion) + '</div>' : '') +
     rlGaleriaHTML(c) + rlRedesHTML(c) +
     '<div class="card" style="padding:4px 16px;">' +
-      fila('Zona de atención', c.zona) + fila('A domicilio', c.atiendeDomicilio ? 'Sí' : '') + fila('Horario', c.horario) + fila('Matrícula (declarada por el profesional)', c.matricula) + fila('Ciudad', c.ciudad) +
+      fila('Zona de atención', c.zona) + fila('A domicilio', c.atiendeDomicilio ? 'Sí' : '') + fila('Horario', c.horario) + fila('Precio orientativo', c.proPrecio) + fila('Presupuesto', c.proPresupuestoGratis ? 'Sin cargo' : '') + fila('Duración', c.proDuracion) + fila('Cantidad de personas', c.proCapacidad) + fila('Qué incluye', c.proIncluye) + fila(proRotuloMatricula(c) + (c.matriculaVerificada ? ' ✅ Verificada por PuenT' : ' (declarada por el profesional)'), c.matricula) + fila('Ciudad', c.ciudad) +
     '</div>' +
     (valResumen(c.uid).n ? '<div class="card" style="padding:4px 16px;margin-top:12px;"><div style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:10px 0 2px;">Valoraciones de clientes</div>' + valListaHTML(c.uid) + '</div>' : '');
   showScreen('pro-ficha');
@@ -21277,7 +21316,7 @@ function proCobFilaHTML(c){
   return '<div style="background:#fff;border:1.5px solid #EAEAEA;border-radius:14px;padding:12px 14px;margin-bottom:8px;">' +
     '<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap;">' +
       '<div style="min-width:0;"><div style="font-weight:800;font-size:14.5px;color:var(--ink);">' + vitEsc(c.nombre || '') + '</div>' +
-      '<div style="font-size:12px;color:var(--muted);margin-top:2px;">' + vitEsc(esp || (c.oficios || []).slice(0,2).join(' · ')) + (c.matricula ? ' · Mat. ' + vitEsc(c.matricula) : '') + '</div></div>' +
+      '<div style="font-size:12px;color:var(--muted);margin-top:2px;">' + vitEsc(esp || (c.oficios || []).slice(0,2).join(' · ')) + (c.matricula ? ' · ' + (proRotuloMatricula(c) === 'Habilitación' ? 'Hab. ' : 'Mat. ') + vitEsc(c.matricula) + (c.matriculaVerificada ? ' ✅' : '') : '') + '</div></div>' +
       '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">' + proCobBadge(e.txt, e.color, e.bg) + (ciclo ? proCobBadge(ciclo, '#555', '#F0F0EE') : '') + avisoPago + sinAprobar + '</div>' +
     '</div>' +
     '<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:12px;color:#555;margin:8px 0;">' +
@@ -21290,6 +21329,7 @@ function proCobFilaHTML(c){
       '<button type="button" class="btn btn-primary btn-sm" style="width:auto;" onclick="proCobRegistrarPago(\'' + id + '\',\'mensual\')">💳 Pago mensual ' + proFmt(proPlanPrecio()) + '</button>' +
       '<button type="button" class="btn btn-primary btn-sm" style="width:auto;background:#7C3AED;" onclick="proCobRegistrarPago(\'' + id + '\',\'anual\')">💳 Pago anual ' + proFmt(proPlanPrecioAnual()) + '</button>' +
       (wa ? '<button type="button" class="btn btn-ghost btn-sm" style="width:auto;" onclick="proCobAvisar(\'' + id + '\')">📲 Avisar</button>' : '') +
+      (c.matricula ? '<button type="button" class="btn btn-ghost btn-sm" style="width:auto;" onclick="proCobVerificar(\'' + id + '\')">' + (c.matriculaVerificada ? '✅ Verificada · quitar' : '🔎 Verificar ' + (proRotuloMatricula(c) === 'Habilitación' ? 'habilitación' : 'matrícula')) + '</button>' : '') +
       (ult ? '<button type="button" class="btn btn-ghost btn-sm" style="width:auto;" onclick="proCobDeshacer(\'' + id + '\')">↩️ Deshacer último pago</button>' : '') +
     '</div></div>';
 }
@@ -21344,6 +21384,14 @@ async function proCobRegistrarPago(docId, ciclo){
     await proCobGuardar(c, { pagos: (c.pagos || []).concat([pago]), planVence: _cobroISO(nuevo), proCiclo: pago.ciclo, planActivo: true, yaPagueEn: null });
     toast('✅ Pago registrado. Vence el ' + proFechaTxt(_cobroISO(nuevo)));
   }catch(e){ console.error(e); toast('No se pudo guardar el pago. Probá de nuevo.'); }
+  proCobRender();
+}
+async function proCobVerificar(docId){
+  const c = proCobBuscar(docId); if(!c || !c.matricula) return;
+  const nuevo = !c.matriculaVerificada;
+  if(!confirm(nuevo ? 'Marcar como VERIFICADA la ' + proRotuloMatricula(c).toLowerCase() + ' de ' + (c.nombre || '') + ' (' + c.matricula + ').\n\nEn su perfil aparece el tilde ✅. Confirmalo solo si ya la comprobaste.' : 'Quitar la verificación de ' + (c.nombre || '') + '?')) return;
+  try{ await proCobGuardar(c, { matriculaVerificada: nuevo }); toast(nuevo ? '✅ Marcada como verificada' : 'Verificación quitada'); }
+  catch(e){ console.error(e); toast('No se pudo guardar. Probá de nuevo.'); }
   proCobRender();
 }
 async function proCobDeshacer(docId){
