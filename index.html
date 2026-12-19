@@ -3883,6 +3883,7 @@ input,select,textarea{font-family:inherit; font-size:14.5px;}
         <button class="btn-tile btn-tile-neutral" onclick="showScreen('admin-papelera');admCargarPapelera()"><i class="ti ti-trash ic"></i>🗑️ Papelera</button>
         <button class="btn-tile btn-tile-gold" onclick="adminCargarPlanes();showScreen('admin-planes')"><i class="ti ti-credit-card ic"></i>💳 Planes y pagos</button>
         <button class="btn-tile btn-tile-gold" onclick="cobranzasCargar();showScreen('admin-cobranzas')"><i class="ti ti-cash ic"></i>💰 Cobranzas</button>
+        <button class="btn-tile btn-tile-gold" onclick="proCobAbrirMobile()"><i class="ti ti-briefcase ic"></i>🧰 Cobros Red Local</button>
 
       </div>
     </div>
@@ -3908,6 +3909,7 @@ input,select,textarea{font-family:inherit; font-size:14.5px;}
           <button class="adm-nav" id="admNav-ventas" onclick="adminDesktopTab('ventas')"><i class="ti ti-receipt" style="font-size:16px;"></i>Ventas</button>
           <button class="adm-nav" id="admNav-planes" onclick="adminDesktopTab('planes')"><i class="ti ti-credit-card" style="font-size:16px;"></i>Planes y pagos</button>
           <button class="adm-nav" id="admNav-cobranzas" onclick="adminDesktopTab('cobranzas')"><i class="ti ti-cash" style="font-size:16px;"></i>Cobranzas</button>
+          <button class="adm-nav" id="admNav-cobrospro" onclick="adminDesktopTab('cobrospro')"><i class="ti ti-briefcase" style="font-size:16px;"></i>Cobros Red Local</button>
           <button class="adm-nav" id="admNav-repartidores" onclick="adminDesktopTab('repartidores')"><i class="ti ti-bike" style="font-size:16px;"></i>Repartidores</button>
           <button class="adm-nav" id="admNav-zonasenvio" onclick="adminDesktopTab('zonasenvio')"><i class="ti ti-map-2" style="font-size:16px;"></i>Zonas de envío</button>
           <div style="font-size:9.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#CCC;padding:12px 18px 4px;">Más</div>
@@ -4262,6 +4264,12 @@ input,select,textarea{font-family:inherit; font-size:14.5px;}
   </div>
 
   <!-- ============ SCREEN: ADMIN COBRANZAS ============ -->
+  <div class="screen hidden" id="screen-admin-cobros-pro">
+    <div class="link-back" onclick="showScreen('admin-panel')">← Panel admin</div>
+    <div class="page-title">🧰 Cobros · Red Local</div>
+    <div id="proCobCont"></div>
+  </div>
+
   <div class="screen hidden" id="screen-admin-cobranzas">
     <div class="link-back" onclick="showScreen('admin-panel')">← Panel admin</div>
     <div class="page-title">💰 Cobranzas</div>
@@ -6186,9 +6194,7 @@ function proRenderPanel(){
   const estado = u.aprobado === false
     ? '<div style="background:#FFF6F6;border:1.5px solid #FFCDD0;border-radius:16px;padding:16px;margin-bottom:12px;"><div style="font-weight:800;color:#B3121A;margin-bottom:4px;">⏳ Tu perfil está en revisión</div><div style="font-size:13px;color:#555;line-height:1.6;">El equipo de PuenT lo revisa y te contacta en las próximas 48 hs por WhatsApp o correo. Cuando lo aprueben, vas a aparecer en <strong>Red Local</strong>.</div></div>'
     : '<div style="background:#F0F7F2;border:1.5px solid #A8D5B5;border-radius:16px;padding:16px;margin-bottom:12px;"><div style="font-weight:800;color:#2F7A55;margin-bottom:4px;">✅ Perfil aprobado</div><div style="font-size:13px;color:#2F5C3F;line-height:1.6;">Ya formás parte de la Red Local de PuenT.</div></div>';
-  const plan = '<div style="background:#fff;border:1.5px solid #EAEAEA;border-radius:16px;padding:16px;margin-bottom:12px;"><div style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:6px;">Tu plan</div><div style="font-size:16px;font-weight:800;color:var(--ink);">' + (enGracia ? '🎁 Prueba gratis' : '🧰 Profesional') + '</div><div style="font-size:13px;color:#555;margin-top:4px;line-height:1.5;">' +
-    (dias !== null && enGracia ? (dias >= 0 ? 'Te quedan <strong>' + dias + ' día' + (dias === 1 ? '' : 's') + '</strong> gratis. ' : 'Tu prueba gratis terminó. ') : '') +
-    'Plan Profesional: ' + proPlanTextoHTML() + '</div></div>';
+  const plan = proPlanCardHTML(u);
   const fila = function(l, v){ return v ? '<div style="display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:.5px solid var(--line);font-size:13px;"><span style="color:var(--muted);font-weight:700;">' + l + '</span><span style="text-align:right;">' + vitEsc(v) + '</span></div>' : ''; };
   const chips = '<div class="rl-oficios">' + rlChipsHTML(u) + '</div>';
   const logo = u.img ? '<img src="' + u.img + '" alt="" style="width:72px;height:72px;border-radius:16px;object-fit:cover;flex-shrink:0;">' : '<div style="width:72px;height:72px;border-radius:16px;background:var(--navy);display:flex;align-items:center;justify-content:center;font-size:30px;flex-shrink:0;">🧰</div>';
@@ -6209,7 +6215,7 @@ function proRenderPanel(){
 let _rlGrupo = '', _rlOficio = '', _rlQuery = '';
 function rlProfesionales(){
   return (state.profesionales || []).filter(function(c){
-    return c.estado !== 'papelera' && c.estado !== 'suspendido' && c.aprobado !== false &&
+    return c.estado !== 'papelera' && c.estado !== 'suspendido' && c.aprobado !== false && proVisiblePublico(c) &&
            (c.oficios && c.oficios.length) && mismaCiudad(c.ciudad, ciudadSeleccionada);
   });
 }
@@ -21214,16 +21220,233 @@ function adminIniciarLayout(){
   if(esDesktop) adminDesktopTab('dashboard');
 }
 
+/* ================= RED LOCAL: cobro de profesionales (mensual o anual) =================
+   Cada profesional tiene su propio vencimiento (planVence): arranca con 1 mes gratis desde el registro.
+   Cada pago lo corre 1 mes (mensual) o 12 meses (anual, con 15% de descuento).
+   Tolerancia de 7 días y después el perfil se pausa (deja de verse en Red Local). No se cobran meses atrasados:
+   si venció, el período nuevo cuenta desde el día del pago. */
+function proPagosOk(c){ return ((c && c.pagos) || []).filter(function(p){ return p && p.estado === 'pagado'; }); }
+function proHoy(){ const d = new Date(); d.setHours(12,0,0,0); return d; }
+function proDiasVencido(c){ return (c && c.planVence) ? Math.round((proHoy() - _cobroParse(c.planVence)) / 86400000) : -9999; }
+function proSumarMeses(f, n){
+  const y = f.getFullYear(), m = f.getMonth() + n, ult = new Date(y, m + 1, 0).getDate();
+  return new Date(y, m, Math.min(f.getDate(), ult), 12, 0, 0);
+}
+function proFechaTxt(iso){ if(!iso) return '—'; const p = String(iso).slice(0,10).split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
+// Estado de cobro: gratis | aldia | porvencer | tolerancia | suspendido
+function proEstadoCobro(c){
+  const dv = proDiasVencido(c), sinPagos = !proPagosOk(c).length;
+  if(dv <= 0){
+    if(dv >= -5) return { k:'porvencer', txt: dv === 0 ? (sinPagos ? 'Termina su mes gratis hoy' : 'Vence hoy') : ((sinPagos ? 'Mes gratis: quedan ' : 'Vence en ') + (-dv) + ' día' + (dv === -1 ? '' : 's')), color:'#B7791F', bg:'#FFF6E0' };
+    return sinPagos ? { k:'gratis', txt:'Mes gratis', color:'#2563EB', bg:'#EEF3FF' } : { k:'aldia', txt:'Al día', color:'#2F7A55', bg:'#E3F3EA' };
+  }
+  if(dv <= COBRO_TOLERANCIA_DIAS) return { k:'tolerancia', txt:'En tolerancia · ' + (COBRO_TOLERANCIA_DIAS - dv + 1) + ' día' + ((COBRO_TOLERANCIA_DIAS - dv + 1) === 1 ? '' : 's') + ' para la pausa', color:'#C2410C', bg:'#FFEDE0' };
+  return { k:'suspendido', txt:'En pausa hace ' + (dv - COBRO_TOLERANCIA_DIAS) + ' día' + ((dv - COBRO_TOLERANCIA_DIAS) === 1 ? '' : 's'), color:'#B3121A', bg:'#FDE8E8' };
+}
+function proSuspendido(c){ return !!c && proEstadoCobro(c).k === 'suspendido'; }
+// Visible al público salvo que esté en pausa por falta de pago (el admin y el dueño sí lo ven)
+function proVisiblePublico(c){
+  if(!proSuspendido(c)) return true;
+  if(state.role === 'admin') return true;
+  const u = state.currentUser;
+  return !!(u && c && (u.uid === c.uid || u._docId === c._docId));
+}
+// Grupo de Red Local al que pertenece (por su primera categoría)
+function proGrupoId(c){
+  try{ const n = proOficiosNorm(c)[0]; const i = n && profItemInfo(n); return i ? i.g.id : 'serv'; }catch(e){ return 'serv'; }
+}
+
+/* ---- Administración: lista por grupo ---- */
+window._proCobFiltro = 'todos'; window._proCobBusq = '';
+function proCobTodos(){ return (state.profesionales || []).filter(function(c){ return c && c.estado !== 'papelera'; }); }
+function proCobBuscar(id){ return proCobTodos().find(function(c){ return (c._docId || c.id) === id; }); }
+function proCobCoincide(c){
+  const q = cobNorm(window._proCobBusq || ''); if(!q) return true;
+  return cobNorm((c.nombre || '') + ' ' + (c.whatsapp || '') + ' ' + (c.especialidad || '') + ' ' + ((c.oficios || []).join(' '))).indexOf(q) >= 0;
+}
+function proCobSetFiltro(f){ window._proCobFiltro = f; proCobRender(); }
+function proCobSetBusq(v){ window._proCobBusq = v || ''; proCobRender(true); }
+function proCobBadge(txt, color, bg){ return '<span style="display:inline-block;font-size:11px;font-weight:800;color:' + color + ';background:' + bg + ';border-radius:100px;padding:3px 9px;white-space:nowrap;">' + txt + '</span>'; }
+function proCobFilaHTML(c){
+  const id = vitEsc(c._docId || c.id), e = proEstadoCobro(c), pagos = proPagosOk(c), ult = pagos[pagos.length - 1];
+  const ciclo = c.proCiclo === 'anual' ? 'Anual' : (c.proCiclo === 'mensual' ? 'Mensual' : '');
+  const avisoPago = c.yaPagueEn && (!ult || String(c.yaPagueEn) > String(ult.fecha || '')) ? proCobBadge('🔔 Avisó que pagó', '#2F7A55', '#E3F3EA') : '';
+  const sinAprobar = c.aprobado === false ? proCobBadge('⏳ Sin aprobar', '#8A5A00', '#FFF4D6') : '';
+  const esp = (typeof proEspecialidad === 'function' ? proEspecialidad(c) : '') || '';
+  const wa = rlTelWa(c.whatsapp || c.telefono);
+  return '<div style="background:#fff;border:1.5px solid #EAEAEA;border-radius:14px;padding:12px 14px;margin-bottom:8px;">' +
+    '<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap;">' +
+      '<div style="min-width:0;"><div style="font-weight:800;font-size:14.5px;color:var(--ink);">' + vitEsc(c.nombre || '') + '</div>' +
+      '<div style="font-size:12px;color:var(--muted);margin-top:2px;">' + vitEsc(esp || (c.oficios || []).slice(0,2).join(' · ')) + (c.matricula ? ' · Mat. ' + vitEsc(c.matricula) : '') + '</div></div>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">' + proCobBadge(e.txt, e.color, e.bg) + (ciclo ? proCobBadge(ciclo, '#555', '#F0F0EE') : '') + avisoPago + sinAprobar + '</div>' +
+    '</div>' +
+    '<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:12px;color:#555;margin:8px 0;">' +
+      '<span>📅 Vence: <strong>' + proFechaTxt(c.planVence) + '</strong></span>' +
+      '<span>💳 Pagos: <strong>' + pagos.length + '</strong>' + (ult ? ' (último ' + proFechaTxt(ult.fecha) + ' · ' + (ult.ciclo === 'anual' ? 'anual' : 'mensual') + ')' : '') + '</span>' +
+      (wa ? '<span>📱 ' + vitEsc(c.whatsapp || c.telefono || '') + '</span>' : '') +
+      '<span>' + cobAvisosChipsHTML(c, 11) + '</span>' +
+    '</div>' +
+    '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+      '<button type="button" class="btn btn-primary btn-sm" style="width:auto;" onclick="proCobRegistrarPago(\'' + id + '\',\'mensual\')">💳 Pago mensual ' + proFmt(proPlanPrecio()) + '</button>' +
+      '<button type="button" class="btn btn-primary btn-sm" style="width:auto;background:#7C3AED;" onclick="proCobRegistrarPago(\'' + id + '\',\'anual\')">💳 Pago anual ' + proFmt(proPlanPrecioAnual()) + '</button>' +
+      (wa ? '<button type="button" class="btn btn-ghost btn-sm" style="width:auto;" onclick="proCobAvisar(\'' + id + '\')">📲 Avisar</button>' : '') +
+      (ult ? '<button type="button" class="btn btn-ghost btn-sm" style="width:auto;" onclick="proCobDeshacer(\'' + id + '\')">↩️ Deshacer último pago</button>' : '') +
+    '</div></div>';
+}
+function proCobRender(soloLista){
+  const cont = document.getElementById('proCobCont'); if(!cont) return;
+  if(!window._cobExtraOk && !window._cobExtraPidiendo){ window._cobExtraPidiendo = true; window._cobExtra = window._cobExtra || {}; cobExtraCargar().then(function(){ window._cobExtraPidiendo = false; proCobRender(true); }).catch(function(){ window._cobExtraPidiendo = false; }); }
+  window._cobExtra = window._cobExtra || {};
+  const todos = proCobTodos();
+  const cuenta = { gratis:0, aldia:0, porvencer:0, tolerancia:0, suspendido:0 };
+  todos.forEach(function(c){ cuenta[proEstadoCobro(c).k]++; });
+  const f = window._proCobFiltro;
+  const lista = todos.filter(function(c){ return (f === 'todos' || proEstadoCobro(c).k === f) && proCobCoincide(c); });
+  const filtros = [['todos','Todos',todos.length],['gratis','🎁 Mes gratis',cuenta.gratis],['aldia','✅ Al día',cuenta.aldia],['porvencer','⏰ Por vencer',cuenta.porvencer],['tolerancia','⚠️ Tolerancia',cuenta.tolerancia],['suspendido','⏸️ En pausa',cuenta.suspendido]];
+  const barra = filtros.map(function(x){
+    const on = f === x[0];
+    return '<button type="button" onclick="proCobSetFiltro(\'' + x[0] + '\')" style="border:1.5px solid ' + (on ? '#FC1820' : '#E5E5E2') + ';background:' + (on ? '#FFF0F0' : '#fff') + ';color:' + (on ? '#B3121A' : '#444') + ';border-radius:100px;padding:6px 12px;font-size:12.5px;font-weight:800;cursor:pointer;font-family:inherit;">' + x[1] + ' <span style="opacity:.7;">' + x[2] + '</span></button>';
+  }).join(' ');
+  const grupos = (typeof profGrupos === 'function' ? profGrupos() : []).map(function(g){
+    const items = lista.filter(function(c){ return proGrupoId(c) === g.id; });
+    const total = todos.filter(function(c){ return proGrupoId(c) === g.id; }).length;
+    return '<div style="margin:18px 0 6px;"><div style="font-size:15px;font-weight:800;color:' + (g.color || '#222') + ';">' + g.emoji + ' ' + vitEsc(g.nombre) + ' <span style="font-size:12px;font-weight:700;color:var(--muted);">· ' + items.length + (items.length !== total ? ' de ' + total : '') + '</span></div></div>' +
+      (items.length ? items.map(proCobFilaHTML).join('') : '<div style="font-size:12.5px;color:var(--muted);padding:6px 2px 2px;">Nadie en este grupo con este filtro.</div>');
+  }).join('');
+  const precios = '<div style="font-size:12.5px;color:#555;margin-bottom:10px;">Plan Profesional: <strong>' + proFmt(proPlanPrecio()) + '/mes</strong> o <strong>' + proFmt(proPlanPrecioAnual()) + '/año</strong> (' + PRO_DESC_ANUAL + '% off). Mes gratis desde el registro. Tolerancia: ' + COBRO_TOLERANCIA_DIAS + ' días; después el perfil se pausa.</div>';
+  if(soloLista){
+    const l = document.getElementById('proCobLista'); if(l){ l.innerHTML = grupos; return; }
+  }
+  cont.innerHTML = precios +
+    '<input type="search" id="proCobBuscar" value="' + vitEsc(window._proCobBusq) + '" oninput="proCobSetBusq(this.value)" placeholder="Buscar por nombre, WhatsApp o rubro…" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid #E5E5E2;border-radius:12px;font-size:14px;margin-bottom:10px;font-family:inherit;">' +
+    '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">' + barra + '</div>' +
+    '<div id="proCobLista">' + (todos.length ? grupos : '<div style="padding:24px 4px;color:var(--muted);font-size:13.5px;">Todavía no hay profesionales registrados.</div>') + '</div>';
+}
+function proCobAbrirMobile(){ showScreen('admin-cobros-pro'); proCobRender(); }
+// Guarda en Firestore los campos de cobro del profesional
+async function proCobGuardar(c, campos){
+  Object.assign(c, campos);
+  if(typeof firebaseListo !== 'undefined' && firebaseListo && db){
+    await db.collection('comercios').doc(c._docId || c.id).update(campos);
+  }
+}
+async function proCobRegistrarPago(docId, ciclo){
+  const c = proCobBuscar(docId); if(!c) return;
+  const anual = ciclo === 'anual', meses = anual ? 12 : 1, monto = anual ? proPlanPrecioAnual() : proPlanPrecio();
+  const hoy = proHoy(), vence = c.planVence ? _cobroParse(c.planVence) : hoy;
+  // Al día: suma desde su vencimiento. Vencido: cuenta desde hoy (no se cobran meses atrasados).
+  const base = vence > hoy ? vence : hoy, nuevo = proSumarMeses(base, meses);
+  if(!confirm('Registrar pago ' + (anual ? 'ANUAL' : 'mensual') + ' de ' + proFmt(monto) + ' para ' + (c.nombre || '') + '.\n\nSu nuevo vencimiento será el ' + proFechaTxt(_cobroISO(nuevo)) + '.\n\n¿Confirmás?')) return;
+  const pago = { id:'pp-' + Date.now(), estado:'pagado', ciclo: anual ? 'anual' : 'mensual', monto: monto, meses: meses,
+    fecha: new Date().toISOString(), mes: hoy.getFullYear() + '-' + String(hoy.getMonth() + 1).padStart(2, '0'),
+    desde: _cobroISO(base), hasta: _cobroISO(nuevo), venceAntes: c.planVence || null };
+  try{
+    await proCobGuardar(c, { pagos: (c.pagos || []).concat([pago]), planVence: _cobroISO(nuevo), proCiclo: pago.ciclo, planActivo: true, yaPagueEn: null });
+    toast('✅ Pago registrado. Vence el ' + proFechaTxt(_cobroISO(nuevo)));
+  }catch(e){ console.error(e); toast('No se pudo guardar el pago. Probá de nuevo.'); }
+  proCobRender();
+}
+async function proCobDeshacer(docId){
+  const c = proCobBuscar(docId); if(!c) return;
+  const pagos = (c.pagos || []).slice(), i = pagos.map(function(p){ return p && p.estado; }).lastIndexOf('pagado');
+  if(i < 0) return;
+  const p = pagos[i];
+  if(!confirm('Deshacer el último pago (' + (p.ciclo === 'anual' ? 'anual' : 'mensual') + ' del ' + proFechaTxt(p.fecha) + ') de ' + (c.nombre || '') + '?\nSu vencimiento vuelve al ' + proFechaTxt(p.venceAntes) + '.')) return;
+  pagos.splice(i, 1);
+  const prev = pagos.filter(function(x){ return x && x.estado === 'pagado'; }).pop();
+  try{
+    await proCobGuardar(c, { pagos: pagos, planVence: p.venceAntes || c.planVence, proCiclo: prev ? prev.ciclo : null });
+    toast('↩️ Pago deshecho');
+  }catch(e){ console.error(e); toast('No se pudo deshacer. Probá de nuevo.'); }
+  proCobRender();
+}
+// Mensajes de aviso por WhatsApp según el estado
+function proCobMensaje(c){
+  const e = proEstadoCobro(c), nom = c.nombre || '', datos = '💳 *Mensual:* ' + proFmt(proPlanPrecio()) + '\n💳 *Anual:* ' + proFmt(proPlanPrecioAnual()) + ' (' + PRO_DESC_ANUAL + '% de descuento)\n\nAlias: *puente.pagos* · Titular: Bruno Emiliano Airaldi';
+  if(e.k === 'suspendido') return { tipo:'suspendido', msg:'¡Hola ' + nom + '! 👋 Tu perfil de PuenT está en pausa porque todavía no vemos el pago. Tus datos están guardados y apenas nos llegue el comprobante vuelve a mostrarse 🙌\n\nY tranqui: no te cobramos los meses que pasaron, el período nuevo arranca desde el día que pagues.\n\n' + datos + '\n\nMandame el comprobante por acá. ¡Gracias! 🚀' };
+  if(e.k === 'tolerancia') return { tipo:'tolerancia', msg:'¡Hola ' + nom + '! 👋 Todavía no vemos el pago de tu suscripción de PuenT. Si ya lo hiciste, mandame el comprobante y listo 🙌\n\nSi se te pasó, no pasa nada: en unos días tu perfil pasaría a pausa, pero tus datos quedan guardados y vuelve apenas nos llegue el comprobante 💛\n\n' + datos + '\n\n¡Gracias! 🚀' };
+  const sinPagos = !proPagosOk(c).length;
+  return { tipo: sinPagos ? 'fin_gratis' : 'por_vencer', msg: sinPagos
+    ? '¡Hola ' + nom + '! 👋 Tu mes gratis en PuenT termina el ' + proFechaTxt(c.planVence) + '. Para seguir apareciendo en la Red Local podés suscribirte por mes o por año:\n\n' + datos + '\n\nCuando transfieras, mandame el comprobante por acá y listo 🙌'
+    : '¡Hola ' + nom + '! 👋 Te recuerdo que tu suscripción de PuenT vence el ' + proFechaTxt(c.planVence) + '. Para seguir en la Red Local:\n\n' + datos + '\n\nMandame el comprobante por acá. ¡Gracias! 🙌' };
+}
+async function proCobAvisar(docId){
+  const c = proCobBuscar(docId); if(!c) return;
+  const wa = rlTelWa(c.whatsapp || c.telefono); if(!wa){ toast('No tiene WhatsApp cargado'); return; }
+  const m = proCobMensaje(c);
+  window.open('https://wa.me/' + wa + '?text=' + encodeURIComponent(m.msg), '_blank');
+  try{
+    window._cobExtra = window._cobExtra || {};
+    const avisos = (cobExtraDe(c).avisos || []).concat([{ fecha: new Date().toISOString(), tipo: m.tipo }]).slice(-20);
+    if(await cobExtraGuardar(c, { avisos: avisos })) toast('📲 Aviso registrado');
+  }catch(e){ console.warn(e); }
+  proCobRender();
+}
+
+/* ---- Panel del profesional: estado del plan y cómo pagar ---- */
+window._proCiclo = window._proCiclo || 'mensual';
+function proSetCiclo(c){ window._proCiclo = c; proRenderPanel(); }
+function proPlanCardHTML(u){
+  const e = proEstadoCobro(u), dv = proDiasVencido(u), sinPagos = !proPagosOk(u).length;
+  const ciclo = window._proCiclo === 'anual' ? 'anual' : 'mensual';
+  const monto = ciclo === 'anual' ? proPlanPrecioAnual() : proPlanPrecio();
+  let titulo, texto, caja = '#fff', borde = '#EAEAEA';
+  if(e.k === 'suspendido'){
+    titulo = '⏸️ Tu perfil está en pausa'; caja = '#FFF6F6'; borde = '#FFCDD0';
+    texto = 'Todavía no vemos el pago de tu suscripción, así que por ahora no te mostramos en Red Local. Tus datos están guardados. Apenas regularices vuelve todo, y no te cobramos los meses que pasaron: el período nuevo arranca el día que pagues.';
+  } else if(e.k === 'tolerancia'){
+    titulo = '⚠️ Tu suscripción venció'; caja = '#FFF4E8'; borde = '#FFD5B0';
+    texto = 'Venció el ' + proFechaTxt(u.planVence) + '. Tenés unos días para pagar antes de que tu perfil pase a pausa.';
+  } else if(sinPagos){
+    titulo = '🎁 Mes gratis';
+    texto = (dv <= 0 ? 'Te quedan <strong>' + (-dv) + ' día' + (dv === -1 ? '' : 's') + '</strong> gratis (hasta el ' + proFechaTxt(u.planVence) + '). ' : '') + 'Después, para seguir en Red Local: ';
+  } else {
+    titulo = e.k === 'porvencer' ? '⏰ Tu suscripción vence pronto' : '✅ Suscripción al día';
+    texto = 'Activa hasta el <strong>' + proFechaTxt(u.planVence) + '</strong>' + (u.proCiclo === 'anual' ? ' (plan anual)' : '') + '. ';
+  }
+  const opcion = function(id, rotulo, precio, extra){
+    const on = ciclo === id;
+    return '<button type="button" onclick="proSetCiclo(\'' + id + '\')" style="flex:1;text-align:center;border:2px solid ' + (on ? '#FC1820' : '#E5E5E2') + ';background:' + (on ? '#FFF0F0' : '#fff') + ';border-radius:12px;padding:10px 6px;cursor:pointer;font-family:inherit;"><div style="font-size:12px;font-weight:800;color:#444;">' + rotulo + '</div><div style="font-size:16px;font-weight:800;color:#1A1A1A;">' + precio + '</div><div style="font-size:10.5px;color:#2F7A55;font-weight:700;min-height:13px;">' + (extra || '') + '</div></button>';
+  };
+  const abierto = (e.k === 'porvencer' || e.k === 'tolerancia' || e.k === 'suspendido') ? ' open' : '';
+  const cuenta = function(n, alias, cbu){
+    return '<div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:9px 11px;margin-top:8px;"><div style="font-size:11px;font-weight:700;color:var(--muted);">Cuenta ' + n + '</div><div style="font-size:17px;font-weight:800;color:var(--ink);user-select:all;">' + alias + '</div><div style="font-size:11.5px;color:var(--muted);">CBU <span style="user-select:all;">' + cbu + '</span> · Titular: <b style="color:var(--ink);">Bruno Emiliano Airaldi</b></div>' +
+      '<div style="display:flex;gap:8px;margin-top:6px;"><button type="button" class="btn btn-ghost" style="flex:1;padding:8px 6px;font-size:12px;font-weight:800;" onclick="copiarDatoPago(\'' + alias + '\',\'el alias\')">📋 Alias</button><button type="button" class="btn btn-ghost" style="flex:1;padding:8px 6px;font-size:12px;font-weight:800;" onclick="copiarDatoPago(\'' + cbu + '\',\'el CBU\')">📋 CBU</button></div></div>';
+  };
+  const avisoPago = u.yaPagueEn && (!proPagosOk(u).length || String(u.yaPagueEn) > String(proPagosOk(u).slice(-1)[0].fecha || '')) ? '<div style="font-size:12px;color:#2F7A55;font-weight:700;margin-top:8px;">🙌 Ya recibimos tu aviso de pago. Lo verificamos y te confirmamos.</div>' : '';
+  return '<div style="background:' + caja + ';border:1.5px solid ' + borde + ';border-radius:16px;padding:16px;margin-bottom:12px;">' +
+    '<div style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:6px;">Tu plan</div>' +
+    '<div style="font-size:16px;font-weight:800;color:var(--ink);">' + titulo + '</div>' +
+    '<div style="font-size:13px;color:#555;margin-top:4px;line-height:1.5;">' + texto + (e.k === 'suspendido' || e.k === 'tolerancia' ? '' : '') + '</div>' +
+    '<details' + abierto + ' style="margin-top:10px;"><summary style="cursor:pointer;font-size:13.5px;font-weight:800;color:#B3121A;">💳 Cómo pagar</summary>' +
+      '<div style="display:flex;gap:8px;margin-top:10px;">' + opcion('mensual', 'Mensual', proFmt(proPlanPrecio()), 'por mes') + opcion('anual', 'Anual', proFmt(proPlanPrecioAnual()), PRO_DESC_ANUAL + '% off · ' + proFmt(proPlanPrecioAnualPorMes()) + '/mes') + '</div>' +
+      '<div style="font-size:12.5px;color:#555;margin-top:10px;line-height:1.5;">Transferí <strong>' + proFmt(monto) + '</strong> a cualquiera de estas cuentas y avisanos:</div>' +
+      cuenta(1, 'puente.pagos', '0000003100017908308226') + cuenta(2, 'puent.pagos', '0110320330032009513329') +
+      '<button type="button" onclick="proYaPague()" style="display:flex;align-items:center;justify-content:center;gap:8px;background:#25D366;color:#fff;border:0;border-radius:12px;padding:12px;font-size:14px;font-weight:800;cursor:pointer;width:100%;box-sizing:border-box;font-family:inherit;margin-top:10px;">✅ Ya pagué, avisar por WhatsApp</button>' +
+      avisoPago +
+    '</details></div>';
+}
+async function proYaPague(){
+  const u = state.currentUser; if(!u) return;
+  const ciclo = window._proCiclo === 'anual' ? 'anual' : 'mensual', monto = ciclo === 'anual' ? proPlanPrecioAnual() : proPlanPrecio();
+  const ahora = new Date().toISOString();
+  try{ if(firebaseListo) await db.collection('comercios').doc(u._docId || u.id).update({ yaPagueEn: ahora, proCicloElegido: ciclo }); }catch(e){ console.warn('No se pudo registrar el aviso de pago:', e); }
+  u.yaPagueEn = ahora; u.proCicloElegido = ciclo;
+  window.open('https://wa.me/5493437430240?text=' + encodeURIComponent('Hola, soy ' + (u.nombre || 'un profesional') + '. Ya transferí la suscripción ' + ciclo + ' de PuenT (' + proFmt(monto) + '). Te mando el comprobante.'), '_blank');
+  try{ proRenderPanel(); }catch(e){}
+}
+
 function adminDesktopTab(tab){
   document.querySelectorAll('.adm-nav').forEach(b=>b.classList.remove('active'));
   const navBtn = document.getElementById('admNav-'+tab);
   if(navBtn) navBtn.classList.add('active');
-  const titles = {mmasivos:'📣 Mensajes a comercios',dashboard:'Dashboard',estadisticas:'📊 Estadísticas de la app',comercios:'Comercios',productos:'Productos publicados',vendedores:'ConectorT',clientes:'Clientes',ventas:'Ventas',planes:'Planes y pagos',cobranzas:'💰 Cobranzas',repartidores:'Repartidores',zonasenvio:'Zonas de envío',mensajes:'Mensajes',nuevo:'Nuevo comercio',rubroshome:'🖼️ Imágenes del home',ciudadhoy:'🏙️ La Ciudad Hoy',novedades:'🆕 Novedades para comercios',papelera:'🗑️ Papelera'};
+  const titles = {cobrospro:'🧰 Cobros · Red Local',mmasivos:'📣 Mensajes a comercios',dashboard:'Dashboard',estadisticas:'📊 Estadísticas de la app',comercios:'Comercios',productos:'Productos publicados',vendedores:'ConectorT',clientes:'Clientes',ventas:'Ventas',planes:'Planes y pagos',cobranzas:'💰 Cobranzas',repartidores:'Repartidores',zonasenvio:'Zonas de envío',mensajes:'Mensajes',nuevo:'Nuevo comercio',rubroshome:'🖼️ Imágenes del home',ciudadhoy:'🏙️ La Ciudad Hoy',novedades:'🆕 Novedades para comercios',papelera:'🗑️ Papelera'};
   document.getElementById('admDesktopTitle').textContent = titles[tab]||tab;
   document.getElementById('admDesktopBadge').innerHTML = '';
   const cont = document.getElementById('admDesktopContent');
   cont.innerHTML = '<p style="color:#AAA;font-size:13px;padding:20px 0;">Cargando…</p>';
-  if(tab==='dashboard')         admRenderDashboard();
+  if(tab==='cobrospro'){ cont.innerHTML = '<div id="proCobCont"></div>'; proCobRender(); }
+  else if(tab==='dashboard')         admRenderDashboard();
   else if(tab==='comercios')    admRenderComerciosDesktop();
   else if(tab==='productos')    admRenderProductosDesktop();
   else if(tab==='papelera')    admRenderPapeleraDesktop();
