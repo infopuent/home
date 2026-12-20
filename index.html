@@ -807,11 +807,13 @@ input,select,textarea{font-family:inherit; font-size:14.5px;}
 .section-title{font-family:'Bai Jamjuree',sans-serif; font-size:17px; font-weight:800; color:#1A1A1A; margin-bottom:10px;}
 .section-title-row{display:flex; align-items:center; justify-content:space-between; margin-top:6px; margin-bottom:10px;}
 .section-title-row .section-title{margin-bottom:0;}
-/* Títulos de sección del home: sticker amarillo inclinado (probar; para volver al estilo anterior, borrar este bloque) */
-#screen-feed .section-title{display:inline-block; position:relative; z-index:0; padding:4px 13px; margin:4px 4px 12px 2px; transform:rotate(-1.4deg); font-size:16px; line-height:1.25;}
-#screen-feed .section-title::before{content:""; position:absolute; inset:0; z-index:-1; background:#FFE27A; border:2px solid #1A1A1A; border-radius:6px; box-shadow:3px 3px 0 #1A1A1A;}
+/* Títulos de sección del home: marcador rosado torcido (para volver al estilo anterior, borrar este bloque) */
+#screen-feed .section-title{display:inline-block; position:relative; z-index:0; padding:4px 13px 4px 10px; margin:4px 4px 10px 4px; font-size:12.5px; line-height:1.25;}
+#screen-feed .section-title::before{content:""; position:absolute; inset:0; z-index:-1; background:#FFD3D6; border-radius:4px; transform:skewX(-14deg) rotate(-1.2deg);}
 #screen-feed .section-title-row .section-title{margin-bottom:0;}
 #screen-feed .section-title-row{margin-top:8px; margin-bottom:12px;}
+#novFranja .nvf-t b{display:inline-block; position:relative; z-index:0; padding:4px 13px 4px 10px; margin:0 4px 0 4px; font-size:12.5px !important; line-height:1.25;}
+#novFranja .nvf-t b::before{content:""; position:absolute; inset:0; z-index:-1; background:#FFD3D6; border-radius:4px; transform:skewX(-14deg) rotate(-1.2deg);}
 /* Botón con latido (doble pulso + halo), se pausa al tocarlo y respeta "reducir movimiento" */
 @keyframes latido{
   0%,100%{transform:scale(1);   box-shadow:0 0 0 0 rgba(252,24,32,0);}
