@@ -807,6 +807,11 @@ input,select,textarea{font-family:inherit; font-size:14.5px;}
 .section-title{font-family:'Bai Jamjuree',sans-serif; font-size:17px; font-weight:800; color:#1A1A1A; margin-bottom:10px;}
 .section-title-row{display:flex; align-items:center; justify-content:space-between; margin-top:6px; margin-bottom:10px;}
 .section-title-row .section-title{margin-bottom:0;}
+/* Títulos de sección del home: sticker amarillo inclinado (probar; para volver al estilo anterior, borrar este bloque) */
+#screen-feed .section-title{display:inline-block; position:relative; z-index:0; padding:4px 13px; margin:4px 4px 12px 2px; transform:rotate(-1.4deg); font-size:16px; line-height:1.25;}
+#screen-feed .section-title::before{content:""; position:absolute; inset:0; z-index:-1; background:#FFE27A; border:2px solid #1A1A1A; border-radius:6px; box-shadow:3px 3px 0 #1A1A1A;}
+#screen-feed .section-title-row .section-title{margin-bottom:0;}
+#screen-feed .section-title-row{margin-top:8px; margin-bottom:12px;}
 /* Botón con latido (doble pulso + halo), se pausa al tocarlo y respeta "reducir movimiento" */
 @keyframes latido{
   0%,100%{transform:scale(1);   box-shadow:0 0 0 0 rgba(252,24,32,0);}
@@ -1080,6 +1085,10 @@ input,select,textarea{font-family:inherit; font-size:14.5px;}
   #screen-local-productos{max-width:1100px !important;}
   #lpGrid, #clFavoritosGrid, #clProdGrid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:12px;}
   #lpGrid .prod-card .prod-photo, #lpGrid .feed-prod-card .prod-photo, #clFavoritosGrid .prod-photo, #clProdGrid .prod-photo{aspect-ratio:4/3 !important; height:auto;}
+  /* Pestaña Ofertas: misma grilla chica que el resto */
+  #feedGrid{grid-template-columns:repeat(6,1fr) !important; gap:12px !important; padding:0 20px !important;}
+  #feedGrid .prod-photo{aspect-ratio:4/3 !important; height:auto;}
+  #feedOfertasView .feed-toolbar-row{padding:0 20px !important;}
   /* Rubros de la ciudad en 3 columnas; el rubro abierto y los títulos de grupo ocupan todo el ancho */
   #catBannerList{display:grid !important; grid-template-columns:repeat(3,1fr); gap:12px !important; padding:6px 20px 4px !important;}
   #catBannerList > div:not(.cat-banner-item), .cat-banner-item.open{grid-column:1/-1;}
